@@ -31,7 +31,7 @@ import nsbubble
 
 from .. import Component
 
-_debug=True
+_debug=False
 
 class WaylandProxyException(Exception):
     pass

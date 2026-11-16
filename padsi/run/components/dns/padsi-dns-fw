@@ -38,7 +38,7 @@ import time
 
 from padsi import fwlib
 
-_debug=True
+_debug=False
 
 class ProgException(Exception):
     pass

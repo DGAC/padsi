@@ -40,7 +40,7 @@ from gi.repository import SpiceClientGLib  # noqa: E402 # pyright: ignore
 gi.require_version('SpiceClientGtk', '3.0')
 from gi.repository import SpiceClientGtk  # noqa: E402 # pyright: ignore
 
-_debug=True
+_debug=False
 
 def _load_image_file(path:str, width:int=48, height:int=48) -> Gtk.Image:
     pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width=height, height=height, preserve_aspect_ratio=True)

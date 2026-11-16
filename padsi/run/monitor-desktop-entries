@@ -32,7 +32,7 @@ import aionotify
 from padsi.config import Configuration
 from padsi.run import ZoneUserFiles
 
-_debug=True
+_debug=False
 
 class ProgException(Exception):
     pass

@@ -49,7 +49,7 @@ import requests_unixsocket
 from .mountpoint import MountPoint, MountPointSet
 
 system_ns_mountdir="/run/netns" # at least for Debian
-_debug=True
+_debug=False
 
 class BubbleException(Exception):
     pass

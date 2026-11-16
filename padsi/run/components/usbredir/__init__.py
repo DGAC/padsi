@@ -33,7 +33,7 @@ import nsbubble
 
 from .. import Component
 
-_debug=True
+_debug=False
 
 class USBRedir(Component):
     """Component to proxy the usage of the `spice-client-glib-usb-acl-helper` program
