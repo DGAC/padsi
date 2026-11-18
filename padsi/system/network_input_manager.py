@@ -44,14 +44,13 @@ class NetworkInputManager:
         self._rules[rule_id] = rule
 
         for iface in self._default_route_ifaces:
-            ep = fwlib.Endpoint.from_repr(f"#{iface}")
-            flow = fwlib.NetFlow(ep, rule.endpoint)
+            ep = fwlib.Endpoint.from_repr(rule.endpoint.to_repr())
+            ep.interface=iface
+            flow = fwlib.NetFlow(None, ep)
             self._fw.flow_set_policy(
                 fwlib.FlowType.FILTER_INPUT,
                 flow,
-                fwlib.Policy.ALLOW
-                if rule.action == "allow"
-                else fwlib.Policy.DENY,
+                fwlib.Policy.ALLOW if rule.action == "allow" else fwlib.Policy.DENY
             )
 
     def declare_default_route_interface(self, iface: str):
@@ -63,18 +62,14 @@ class NetworkInputManager:
         self._default_route_ifaces.add(iface)
         for rule in self._rules.values():
             if _debug:
-                syslog.syslog(
-                    syslog.LOG_DEBUG,
-                    f"NetworkInputManager::declare_default_route_interface({iface=} {rule=}",
-                )
-            ep = fwlib.Endpoint.from_repr(f"#{iface}")
-            flow = fwlib.NetFlow(ep, rule.endpoint)
+                syslog.syslog(syslog.LOG_DEBUG, f"NetworkInputManager::declare_default_route_interface({iface=} {rule=}")
+            ep = fwlib.Endpoint.from_repr(rule.endpoint.to_repr())
+            ep.interface=iface
+            flow = fwlib.NetFlow(None, ep)
             self._fw.flow_set_policy(
                 fwlib.FlowType.FILTER_INPUT,
                 flow,
-                fwlib.Policy.ALLOW
-                if rule.action == "allow"
-                else fwlib.Policy.DENY,
+                fwlib.Policy.ALLOW if rule.action == "allow" else fwlib.Policy.DENY
             )
 
     def undeclare_default_route_interface(self, iface: str):
@@ -85,10 +80,7 @@ class NetworkInputManager:
             return
         self._default_route_ifaces.remove(iface)
         if _debug:
-            syslog.syslog(
-                syslog.LOG_DEBUG,
-                f"NetworkInputManager::undeclare_default_route_interface({iface=})",
-            )
+            syslog.syslog(syslog.LOG_DEBUG, f"NetworkInputManager::undeclare_default_route_interface({iface=})")
         if _debug:
             self._fw.clear_interface_rules(iface, fwlib.FlowType.FILTER_INPUT)
 

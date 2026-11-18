@@ -38,17 +38,17 @@ def _get_table_and_chain_from_flow(flowtype:FlowType, prefix:str|None) -> tuple[
     (table, chain)=flowtype.value.split(".")
     return (f"{prefix}_{table}", f"{prefix}_{chain}")
 
-def _netflow_to_nft_args(nfl:netflow.NetFlow) -> list[str]:
+def _netflow_to_nft_args(flowtype:FlowType, nfl:netflow.NetFlow) -> list[str]:
     args=[]
     protos=nfl.protocols
     if protos is not None:
         if len(protos)>1:
             raise FirewallException("CODEBUG: more than one protocol!")
         args+=["ip", "protocol", protos[0]]
-    if nfl.src.interface is not None:
-        args+=["meta", "iif", nfl.src.interface]
-    if nfl.dest.interface is not None:
-        args+=["meta", "oif", nfl.dest.interface]
+    if nfl.src.interface is not None and flowtype in (FlowType.FILTER_OUTPUT, FlowType.FILTER_FORWARD, FlowType.NAT_POSTROUTING):
+        args+=["meta", "oif", nfl.src.interface]
+    if nfl.dest.interface is not None and flowtype in (FlowType.FILTER_INPUT, FlowType.FILTER_FORWARD, FlowType.NAT_PREROUTING):
+        args+=["meta", "iif", nfl.dest.interface]
     if nfl.src.zones and not nfl.src.is_all_ipv4:
         args+=["ip", "saddr", "{"+",".join(nfl.src.zones)+"}"]
     if nfl.dest.zones and not nfl.dest.is_all_ipv4:
@@ -553,7 +553,7 @@ class FwTool:
             if cpolicy==policy:
                 return
 
-            specargs=_netflow_to_nft_args(pflow)
+            specargs=_netflow_to_nft_args(flowtype, pflow)
             if cpolicy is None:
                 h=_find_chain_deny_log_rule(current, table_name, chain_name,
                     self._log_denied_spec, family=family)

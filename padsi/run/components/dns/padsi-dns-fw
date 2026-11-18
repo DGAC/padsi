@@ -218,14 +218,14 @@ class Firewall(fwlib.Firewall):
                 query=command["query"]
                 resolv_l:list[dict]=command["resolv"]
 
-                dest_endpoints_expr:list[str]=[]
+                dest_endpoints_expr:set[str]=set()
                 for query_regex, specslist in self._resolv_rules.items():
                     if query_regex.match(query) is not None:
                         for spec in specslist:
-                            dest_endpoints_expr.append(f"#{self._out_iface} ^ {spec}")
+                            dest_endpoints_expr.add(f"* ^ {spec}")
                         break
                 if len(dest_endpoints_expr)==0:
-                    dest_endpoints_expr=[f"#{self._out_iface}"]
+                    dest_endpoints_expr.add("*")
 
                 now=_get_timestamp()
                 for resolv in resolv_l:
@@ -252,7 +252,7 @@ class Firewall(fwlib.Firewall):
                             allowed_ip=AllowedIp(end_ttl, output_allowed)
                             self._allowed_ips[ip]=allowed_ip
                             for spec in dest_endpoints_expr:
-                                nflow=fwlib.NetFlow(fwlib.Endpoint(), fwlib.Endpoint.from_repr(spec))
+                                nflow=fwlib.NetFlow(fwlib.Endpoint(f"#{self._out_iface}"), fwlib.Endpoint.from_repr(spec))
                                 nflow.dest.add_address(ip)
                                 allowed_ip.add_netflow(nflow)
 
