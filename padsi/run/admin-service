@@ -150,38 +150,35 @@ class AdminService:
             return web.Response(text=f"Could not get the VM's status: ({e})", status=400)
 
     async def _api_vm_post(self, request: web.Request):
-        """Import or load a VM from its HDD and VARS files
+        """Manipulates VMs:
+            - create directories for the VM's files location
+            - import/load a VM from its HDD and VARS files
         """
         # analyse arguments
         try:
             data = await request.json()
             vm_id = config.strip_vm_id(data.get("vm-id"))
-
-            message = data.get("message")
             action=data.get("action")
-            if action is None:
-                raise AdminServiceException("Invalid input: no action specified")
-            if action not in ("create-dirs", "import", "load"):
-                raise AdminServiceException(f"Invalid action '{action}'")
-
-            zone_name = data.get("zone")
-            if zone_name is not None and not isinstance(zone_name, str):
-                raise AdminServiceException("Invalid zone name")
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # do the job
+        # actual actions
         match action:
             case "create-dirs":
-                await vm_proxy.create_vm_dirs(self._call_system_service, vm_id, config.VMUsage.INSTALL)
-                return json_response(None)
-            case"import":
+                try:
+                    await vm_proxy.create_vm_dirs(self._call_system_service, vm_id, config.VMUsage.INSTALL)
+                    return json_response(None)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not create directories for VM files: {e}", status=400)
+
+            case "import":
                 try:
                     hdd_file = data.get("hdd-file")
                     vars_file = data.get("vars-file")
                     extract_id = data.get("extract-id")
-                    vm_version=await vm_proxy.stage_imported_files(self._gconf, self._call_system_service, vm_id,
-                            self._uid, self._gid, hdd_file, vars_file, message)
+                    message = data.get("message")
+                    vm_version=await vm_proxy.stage_imported_files(self._gconf, self._call_system_service,
+                        self._uid, self._gid, vm_id, hdd_file, vars_file, message)
                     return json_response({"vm-id": vm_id, "vm-version": str(vm_version), "task": None})
                 except PermissionError:
                     user=os.getuid()
@@ -192,14 +189,19 @@ class AdminService:
                     return web.Response(text=f"Could not import the VM: permission denied (check permissions of user '{user}')", status=400)
                 except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not import the VM: {e}", status=400)
+
             case "load":
                 try:
                     extract_id = data.get("extract-id")
-                    vm_version=await vm_proxy.vm_load(self._gconf, self._call_system_service, vm_id,
-                        self._uid, self._gid, extract_id, message)
+                    message = data.get("message")
+                    vm_version=await vm_proxy.vm_load(self._gconf, self._call_system_service,
+                        self._uid, self._gid, vm_id, extract_id, message)
                     return json_response({"vm-id": vm_id, "vm-version": str(vm_version), "task": None})
                 except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not load the VM: {e}", status=400)
+
+            case None:
+                raise AdminServiceException("Invalid input: no action specified")
             case _:
                 return web.Response(text=f"Invalid input (action '{action}')", status=400)
 
@@ -211,28 +213,40 @@ class AdminService:
         try:
             data = await request.json()
             action = data.get("action")
-            if action not in ("publish", "merge"):
-                raise AdminServiceException(f"Unknown action '{action}'")
-            merge = action == "merge"
             zone_name = data.get("zone")
             message = data.get("message")
             vm_id = config.strip_vm_id(data.get("vm-id"))
+            vm_version=data.get("vm-version")
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # do the job
-        try:
-            if merge:
-                (uid, vtype, vnum, _staged, _nickname)=parse_vm_version(data.get("vm-version"))
-                if uid is None:
-                    uid = self._uid
-                await vm_proxy.vm_merge(self._gconf, self._call_system_service, vm_id, zone_name, uid, vtype, vnum, message)
-                return json_response(None)
-            else:
-                res=await vm_proxy.vm_publish(self._gconf, self._call_system_service, vm_id, self._uid, message)
+        # actual actions
+        match action:
+            case "publish":
+                try:
+                    res=await vm_proxy.vm_publish(self._gconf, self._call_system_service, self._uid, vm_id, message)
+                    return json_response(res)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=str(e), status=400)
+
+            case "merge":
+                try:
+                    (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                    if userid is None:
+                        userid = self._uid
+                    await vm_proxy.vm_merge(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, message)
+                    return json_response(None)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=str(e), status=400)
+
+            case "keep":
+                (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                if userid is None:
+                    userid = self._uid
+                res= await vm_proxy.vm_keep(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, message)
                 return json_response(res)
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=str(e), status=400)
+            case _:
+                raise AdminServiceException(f"Unknown action '{action}'")
 
     async def _api_vm_delete(self, request: web.Request):
         """Delete the resources associated to a VM version, or all the obsolete VM versions"""
@@ -240,30 +254,37 @@ class AdminService:
         try:
             data = await request.json()
             action = data.get("action")
-            if action not in ("discard", "clean"):
-                raise AdminServiceException(f"Unknown action '{action}'")
-            cleanup = action == "clean"
             vm_id = config.strip_vm_id(data.get("vm-id"))
-            force = data.get("force", False)
-            vm_version=data.get("vm-version")
             zone_name = data.get("zone")
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # do the job
-        if cleanup:
-            try:
-                # discard all the obsolete (unused anymore) VM versions
-                res = await vm_proxy.vm_cleanup(self._gconf, self._call_system_service, vm_id, zone_name)
-                return json_response(res)
-            except Exception as e: # noqa: BLE001
-                return web.Response(text=f"Could not clean VM: ({e})", status=400)
-        else:
-            try:
-                res= await vm_proxy.vm_discard(self._gconf, self._call_system_service, vm_id, vm_version, zone_name, force)
-                return json_response(res)
-            except Exception as e: # noqa: BLE001
-                return web.Response(text=f"Could not discard VM version ({e})", status=400)
+        # actual actions
+        match action:
+            case "clean":
+                try:
+                    # discard all the obsolete (unused anymore) VM versions
+                    res = await vm_proxy.vm_cleanup(self._gconf, self._call_system_service, vm_id, zone_name)
+                    return json_response(res)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not clean VM: ({e})", status=400)
+
+            case "discard":
+                try:
+                    force = data.get("force", False)
+                    vm_version=data.get("vm-version")
+                    (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                    if userid is None:
+                        userid = self._uid
+                    res= await vm_proxy.vm_discard(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, force)
+                    return json_response(res)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not discard VM version ({e})", status=400)
+            case None:
+                raise AdminServiceException("Invalid input: no action specified")
+            case _:
+                raise AdminServiceException(f"Unknown action '{action}'")
+
 
     async def _call_system_service(self, data):
         """Send a request to the system service"""

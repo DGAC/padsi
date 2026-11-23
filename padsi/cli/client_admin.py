@@ -153,7 +153,7 @@ class ClientAdmin(BaseClient):
         }
         return self.post("/vm", data)
 
-    def vm_discard(self, vm_id:str, vm_version:str, zone_name:str|None, force:bool=False) -> list[str]:
+    def vm_discard(self, vm_id:str, vm_version:str, zone_name:str, force:bool=False) -> list[str]:
         """Discard a VM version (remove all the files associated to a VM version)
         Returns the VM versions which have been discarded
         Notes:
@@ -174,6 +174,18 @@ class ClientAdmin(BaseClient):
             "force": force
         }
         return self.delete("/vm", data) # pyright: ignore
+
+    def vm_keep(self, vm_id:str, vm_version:str, zone_name:str, message:str|None) -> list[str]:
+        """Keep a discarded VM version
+        """
+        data={
+            "action": "keep",
+            "vm-id": vm_id,
+            "zone": zone_name,
+            "vm-version": vm_version,
+            "message": message
+        }
+        return self.put("/vm", data) # pyright: ignore
 
     def vm_clean(self, vm_id:str, zone_name:str|None) -> list[str]:
         """Discard any VM version which is not used anymore

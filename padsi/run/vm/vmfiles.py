@@ -666,6 +666,10 @@ class VMFiles:
         # TODO: use the parent VM version to check for inconsistencies
         return vmversion.get_history()
 
+    def keep(self, vmversion: VMVersion, message:str|None=None):
+        """Keep a VM version"""
+        vmversion.keep(message)
+
     def _check_version_directory(self, vmversion: VMVersion):
         """Ensure that the VM version is in the directory managed by this object
         """

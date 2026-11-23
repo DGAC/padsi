@@ -40,7 +40,7 @@ from aiohttp.web_response import json_response
 
 import nsbubble
 from padsi import config, fwlib, misc, namesgenerator, run
-from padsi.run import vm_proxy
+from padsi.run import parse_vm_version, vm_proxy
 from padsi.run.vm.version import VMState
 from padsi.simple_comm import Client, Message, MessageType, ServerProcessDied
 
@@ -627,13 +627,13 @@ class PadsiUserService:
             raise UserServiceException(f"Task '{task.descr}' is already running")
 
         # wait for the task to be finished
-        start_ts=datetime.datetime.now(datetime.timezone.utc).timestamp()
+        start_ts=datetime.datetime.now(datetime.UTC).timestamp()
         while True:
             await asyncio.sleep(0.2)
             async with self._lock:
                 if task.id not in self._running_tasks:
                     self._running_tasks[task.id] = task
-                    now_ts=datetime.datetime.now(datetime.timezone.utc).timestamp()
+                    now_ts=datetime.datetime.now(datetime.UTC).timestamp()
                     syslog.syslog(syslog.LOG_INFO, f"Started running task '{task.id}' after waiting {now_ts-start_ts} sec")
                     return True
 
@@ -1255,7 +1255,7 @@ class PadsiUserService:
         try:
             syslog.syslog(syslog.LOG_INFO, f"Importing VM version with task {task.id}")
             return await vm_proxy.stage_imported_files(self._gconf, self._call_system_service,
-                vm_id, self._uid, self._gid, hdd_file, vars_file, message)
+                self._uid, self._gid, vm_id, hdd_file, vars_file, message)
         except Exception as e: # noqa: BLE001
             msg=f"Failed to import VM version with task {task.id}: {e}"
             syslog.syslog(syslog.LOG_ERR, msg)
@@ -1279,8 +1279,7 @@ class PadsiUserService:
         """Actual asyncio task to load VM versions"""
         try:
             # identify all the VM versions which will be loaded and the dependencies if any
-            await vm_proxy.vm_load(self._gconf, self._call_system_service, vm_id,
-                self._uid, self._gid, extract_id, message)
+            await vm_proxy.vm_load(self._gconf, self._call_system_service, self._uid, self._gid, vm_id, extract_id, message)
         except Exception as e: # noqa: BLE001
             syslog.syslog(syslog.LOG_ERR, f"Failed to load VM versions with task {task.id}: {e}")
         finally:
@@ -1352,13 +1351,13 @@ class PadsiUserService:
                 # get rid of that VM version
                 if _debug:
                     syslog.syslog(syslog.LOG_DEBUG, f"Getting rid of snapshot {vm_version}")
-                await vm_proxy.vm_discard(self._gconf, self._call_system_service, vm_id, str(vm_version), zone_name, False)
+                await vm_proxy.vm_discard(self._gconf, self._call_system_service, self._uid, vm_id, zone_name, str(vm_version), False)
                 vm_files = await loop.run_in_executor(None, run.VMFiles, vm_conf.directory, self._uid, self._gid)
                 vm_version=None
 
             if vm_version is None:
                 try:
-                    (userid, _vtype, vnum, staged, pnname) = run.parse_vm_version(nname)
+                    (userid, _vtype, vnum, staged, pnname) = parse_vm_version(nname)
                     if vnum is not None:
                         vm_version = vm_files.get_snapshot_version(vnum, zone_name)
                         if vm_version is None:
@@ -1401,7 +1400,7 @@ class PadsiUserService:
                         # get rid of that VM version
                         if _debug:
                             syslog.syslog(syslog.LOG_DEBUG, f"Getting rid of snapshot {vm_version}")
-                        await vm_proxy.vm_discard(self._gconf, self._call_system_service, vm_id, str(user_vmversion), zone_name, False)
+                        await vm_proxy.vm_discard(self._gconf, self._call_system_service, self._uid, vm_id, zone_name, str(user_vmversion), False)
                     user_vmversion = await loop.run_in_executor(
                         None,
                         vm_files.create_user_version,
@@ -1544,41 +1543,18 @@ class PadsiUserService:
 
     async def _api_vm_post(self, request: web.Request):
         """Manipulates VMs:
-            - start a new VM in the specified zone, for any usage (install, update or run), actually always instanciate a new ZoneApps
-            - import/load a VM from its HDD and VARS files
             - create directories for the VM's files location
+            - import/load a VM from its HDD and VARS files
+            - start a new VM in the specified zone, for any usage (install, update or run)
         """
         # analyse arguments
         try:
             data = await request.json()
             vm_id = config.strip_vm_id(data.get("vm-id"))
-            nickname = data.get("nickname")
-            hdd_file="" # safe init value for the linter
-            vars_file="" # safe init value for the linter
-            message = data.get("message")
             zone_name = data.get("zone")
             if zone_name is not None and not isinstance(zone_name, str):
                 raise UserServiceException(f"Invalid zone name '{zone_name}'")
             action=data.get("action")
-            if action is None:
-                raise UserServiceException("Invalid input: no action specified")
-            match action:
-                case "create-dirs":
-                    usage = None
-                case "import" | "load":
-                    usage = None
-                    hdd_file = data.get("hdd-file")
-                    vars_file = data.get("vars-file")
-                    extract_id = data.get("extract-id")
-                case "install" | "update" | "run":
-                    usage = config.VMUsage(action)
-                    if usage == config.VMUsage.RUN and not zone_name:
-                        raise UserServiceException("Missing or empty zone name")
-                    if nickname is not None and usage != config.VMUsage.RUN:
-                        raise UserServiceException(f"VM usage {usage.value} does not allow specifying a nickname")
-                case _:
-                    raise UserServiceException(f"Unhandled action '{action}'")
-
             boot_iso = data.get("boot-iso")
             if boot_iso is not None and not isinstance(boot_iso, str):
                 raise UserServiceException("Invalid boot ISO file name")
@@ -1598,32 +1574,63 @@ class PadsiUserService:
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # do the job
-        try:
-            match action:
-                case "create-dirs":
+        # actual actions
+        match action:
+            case "create-dirs":
+                try:
                     await vm_proxy.create_vm_dirs(self._call_system_service, vm_id, config.VMUsage.INSTALL)
                     return json_response(None)
-                case "import":
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not create directories for VM files: {e}", status=400)
+
+            case "import":
+                try:
+                    hdd_file = data.get("hdd-file")
+                    vars_file = data.get("vars-file")
+                    extract_id = data.get("extract-id")
+                    message = data.get("message")
                     return await self._vm_post_import(vm_id, hdd_file, vars_file, message)
-                case "load":
-                    return await self._vm_post_load(vm_id, extract_id, message) # pyright: ignore
-                case _:
-                    if usage == config.VMUsage.RUN:
-                        assert(zone_name)
-                        return await self._vm_run(vm_id, nickname, zone_name)
-                    elif usage in (config.VMUsage.INSTALL, config.VMUsage.UPDATE):
-                        assert(usage is not None)
-                        return await self._vm_install_or_update(usage, vm_id, zone_name, boot_iso, extra_isos, iso_file)
-                    else:
-                        raise UserServiceException(f"Unnown '{usage}' VM usage")
-        except Exception as e: # noqa: BLE001
-            if usage is None:
-                if action == "import":
+                except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not import the VM: {e}", status=400)
-                else:
+
+            case "load":
+                try:
+                    hdd_file = data.get("hdd-file")
+                    vars_file = data.get("vars-file")
+                    extract_id = data.get("extract-id")
+                    message = data.get("message")
+                    return await self._vm_post_load(vm_id, extract_id, message)
+                except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not load the VM: {e}", status=400)
-            return web.Response(text=f"Could not start the VM: {e}", status=400)
+
+            case "install":
+                try:
+                    usage = config.VMUsage(action)
+                    return await self._vm_install_or_update(usage, vm_id, zone_name, boot_iso, extra_isos, iso_file)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not install the VM: {e}", status=400)
+
+            case "update":
+                try:
+                    usage = config.VMUsage(action)
+                    return await self._vm_install_or_update(usage, vm_id, zone_name, boot_iso, extra_isos, iso_file)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not update the VM: {e}", status=400)
+
+            case "run":
+                try:
+                    usage = config.VMUsage(action)
+                    if not zone_name:
+                        raise UserServiceException("Missing or empty zone name")
+                    nickname = data.get("nickname")
+                    return await self._vm_run(vm_id, nickname, zone_name)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not run VM: {e}", status=400)
+
+            case None:
+                raise UserServiceException("Invalid input: no action specified")
+            case _:
+                raise UserServiceException(f"Invalid input: unknown action '{action}'")
 
     async def _api_vm_display(self, request: web.Request):
         """Display the VM viewer for a running VM"""
@@ -1660,7 +1667,7 @@ class PadsiUserService:
             vm_version: run.VMVersion | None = vm_files.get_named_snapshot_version(zone_name, nickname)
             if vm_version is None:
                 try:
-                    (_userid, _vtype, vnum, _staged, nickname) = run.parse_vm_version(nickname)
+                    (_userid, _vtype, vnum, _staged, nickname) = parse_vm_version(nickname)
                     if vnum is not None:
                         vm_version = vm_files.get_snapshot_version(vnum, zone_name)
                 except Exception: # noqa: BLE001
@@ -1729,19 +1736,16 @@ class PadsiUserService:
     async def _vm_publish(self, task: Task, vm_id: str, userid: int, message: str):
         """Actually publish a VM version"""
         try:
-            return await vm_proxy.vm_publish(self._gconf, self._call_system_service,
-                vm_id, userid, message)
+            return await vm_proxy.vm_publish(self._gconf, self._call_system_service, userid, vm_id, message)
         except Exception as e: # noqa: BLE001
             syslog.syslog(syslog.LOG_ERR, f"Task {task.id} failed: {e}")
         finally:
             await self._mark_task_finished(task)
 
-    async def _vm_merge(self, task: Task, vm_id: str, zone_name:str, userid: int,
-        vtype: run.VMVersionType, vnum: int | None, message: str):
+    async def _vm_merge(self, task: Task, userid: int, vm_id: str, zone_name:str, vm_version:str, message: str):
         """Actually publish or commit a VM version"""
         try:
-            await vm_proxy.vm_merge(self._gconf, self._call_system_service, vm_id, zone_name, userid,
-                vtype, vnum, message)
+            await vm_proxy.vm_merge(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, message)
         except Exception as e: # noqa: BLE001
             syslog.syslog(syslog.LOG_ERR, f"Task {task.id} failed: {e}")
         finally:
@@ -1755,48 +1759,68 @@ class PadsiUserService:
         try:
             data = await request.json()
             action = data.get("action")
-            if action not in ("publish", "merge"):
-                raise UserServiceException(f"Unknown action '{action}'")
-            merge = action == "merge"
             zone_name = data.get("zone")
             message = data.get("message")
             vm_id = config.strip_vm_id(data.get("vm-id"))
-            (userid, vtype, vnum, _staged, _nickname)=\
-                run.parse_vm_version(data.get("vm-version")) if merge \
-                else (None, None, None, None, None)
-            if userid is None:
-                userid = self._uid
+            vm_version=data.get("vm-version")
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # check request already being handled
-        try:
-            usermsg = f"for user {userid}"
-            if merge:
-                if vtype is None:
-                    raise UserServiceException("Could not determine VM version type")
-                task = Task(f"vm_modify:{vm_id}:{merge}:{userid}",
-                    f"Merging VM '{vm_id}' {vtype.value}.{vnum} {usermsg}")
-            else:
-                task = Task(f"vm_modify:{vm_id}:{merge}:{userid}",
-                    f"Publishing VM '{vm_id}' {usermsg}")
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=str(e), status=400)
+        # actual actions
+        match action:
+            case "publish":
+                task=None
+                try:
+                    userid=self._uid
+                    usermsg = f"for user {userid}"
+                    task = Task(f"vm_modify:{vm_id}:{action}:{userid}", f"Publishing VM '{vm_id}' {usermsg}")
+                    if await self._mark_task_started(task, ensure_unique=True):
+                        # was already done by another task
+                        return json_response({"task": None})
+                    task.asyncio_task = asyncio.create_task(self._vm_publish(task, vm_id, userid, message))
+                    return json_response({"task": task.descr})
+                except Exception as e: # noqa: BLE001
+                    if task is not None:
+                        await self._mark_task_finished(task)
+                    return web.Response(text=str(e), status=400)
 
-        # do the job
-        try:
-            if await self._mark_task_started(task, ensure_unique=True):
-                # was already done by another task
-                return json_response({"task": None})
-            if merge:
-                assert(vtype is not None)
-                task.asyncio_task = asyncio.create_task(self._vm_merge(task, vm_id, zone_name, userid, vtype, vnum, message))
-            else:
-                task.asyncio_task = asyncio.create_task(self._vm_publish(task, vm_id, userid, message))
-            return json_response({"task": task.descr})
-        except Exception as e: # noqa: BLE001
-            await self._mark_task_finished(task)
-            return web.Response(text=str(e), status=400)
+            case "merge":
+                task=None
+                try:
+                    (userid, vtype, vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                    if vtype is None:
+                        raise UserServiceException("Could not determine VM version type")
+                    if userid is None:
+                        userid = self._uid
+                    usermsg = f"for user {userid}"
+                    task = Task(f"vm_modify:{vm_id}:{action}:{userid}", f"Merging VM '{vm_id}' {vtype.value}.{vnum} {usermsg}")
+                    if await self._mark_task_started(task, ensure_unique=True):
+                        # was already done by another task
+                        return json_response({"task": None})
+                    task.asyncio_task = asyncio.create_task(self._vm_merge(task, userid, vm_id, zone_name, vm_version, message))
+                    return json_response()
+                except Exception as e: # noqa: BLE001
+                    if task is not None:
+                        await self._mark_task_finished(task)
+                    return web.Response(text=str(e), status=400)
+
+            case "keep":
+                try:
+                    (userid, vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                    if vtype is None:
+                        raise UserServiceException("Could not determine VM version type")
+                    if userid is None:
+                        userid = self._uid
+                    res= await vm_proxy.vm_keep(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, message)
+                    return json_response(res)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=str(e), status=400)
+
+            case None:
+                raise UserServiceException("Invalid input: no action specified")
+            case _:
+                raise UserServiceException(f"Unknown action '{action}'")
+
 
     async def _api_vm_delete(self, request: web.Request):
         """Delete the resources associated to a VM version, or all the obsolete VM versions"""
@@ -1804,30 +1828,37 @@ class PadsiUserService:
         try:
             data = await request.json()
             action = data.get("action")
-            if action not in ("discard", "clean"):
-                raise UserServiceException(f"Unknown action '{action}'")
-            cleanup = action == "clean"
             vm_id = config.strip_vm_id(data.get("vm-id"))
-            force = data.get("force", False)
-            vm_version=data.get("vm-version")
             zone_name = data.get("zone")
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # do the job
-        if cleanup:
-            try:
-                # discard all the obsolete (unused anymore) VM versions
-                res = await vm_proxy.vm_cleanup(self._gconf, self._call_system_service, vm_id, zone_name)
-                return json_response(res)
-            except Exception as e: # noqa: BLE001
-                return web.Response(text=f"Could not clean VM: ({e})", status=400)
-        else:
-            try:
-                res= await vm_proxy.vm_discard(self._gconf, self._call_system_service, vm_id, vm_version, zone_name, force)
-                return json_response(res)
-            except Exception as e: # noqa: BLE001
-                return web.Response(text=f"Could not discard VM version ({e})", status=400)
+        # actual actions
+        match action:
+            case "clean":
+                try:
+                    # discard all the obsolete (unused anymore) VM versions
+                    res = await vm_proxy.vm_cleanup(self._gconf, self._call_system_service, vm_id, zone_name)
+                    return json_response(res)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not clean VM: ({e})", status=400)
+
+            case "discard":
+                try:
+                    force = data.get("force", False)
+                    vm_version=data.get("vm-version")
+                    (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                    if userid is None:
+                        userid = self._uid
+                    res= await vm_proxy.vm_discard(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, force)
+                    return json_response(res)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=f"Could not discard VM version ({e})", status=400)
+
+            case None:
+                raise UserServiceException("Invalid input: no action specified")
+            case _:
+                raise UserServiceException(f"Unknown action '{action}'")
 
     async def _api_launcher_post(self, request: web.Request):
         # analyse arguments
@@ -1840,7 +1871,7 @@ class PadsiUserService:
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # do the job
+        # actual actions
         try:
             try:
                 await self._call_system_service(
@@ -1875,7 +1906,7 @@ class PadsiUserService:
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Invalid input ({e})", status=400)
 
-        # do the job
+        # actual actions
         try:
             try:
                 await self._call_system_service(
@@ -1943,7 +1974,7 @@ class PadsiUserService:
                 elif _debug:
                     syslog.syslog(syslog.LOG_DEBUG, f"Web redirection is not allowed for zone {zone_conf.name}")
             elif _debug:
-                syslog.syslog(syslog.LOG_DEBUG, f"get_web_redir: calling process is not in any zone")
+                syslog.syslog(syslog.LOG_DEBUG, "get_web_redir: calling process is not in any zone")
 
             # get the list of zones which can connect to the requested host and port, filtered by
             # the previous list

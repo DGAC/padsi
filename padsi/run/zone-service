@@ -61,6 +61,7 @@ class PadsiZoneService:
             web.get("/vms", self._api_vms_get),
             web.get("/vm", self._api_vm_status),
             web.post("/vm", self._api_vm_post),
+            web.put("/vm", self._api_vm_modify),
             web.delete("/vm", self._api_vm_delete),
             web.post("/vm-display", self._api_vm_display),
             web.post("/vm-launcher", self._api_launcher_post),
@@ -223,6 +224,31 @@ class PadsiZoneService:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
             return web.Response(text=f"Error: {e}", status=400)
+
+
+    async def _api_vm_modify(self, request: web.Request):
+        """Publish a staged VM version or merge a VM version with its backing VM version
+        User must be allowed to either install of update the VM
+        """
+        try:
+            self._check_request_from_user(request)
+        except Exception as e: # noqa: BLE001
+            return web.Response(text=f"Invalid input ({e})", status=400)
+
+        try:
+            data=await request.json()
+            data["zone"]=self._zone_conf.name
+            try:
+                async with self._session.put(url="http://localhost/vm", json=data, timeout=_timeout) as response:
+                    if response.ok:
+                        res=await response.json()
+                        return json_response(res)
+                    raise ZoneServiceException(await response.text())
+            except ClientConnectionError:
+                raise ZoneServiceException("PADSI user service connection failed")
+        except Exception as e: # noqa: BLE001
+            return web.Response(text=f"Error: {e}", status=400)
+
 
     async def _api_vm_delete(self, request:web.Request):
         """Forward the request to the PADSI user service

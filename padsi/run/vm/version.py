@@ -257,10 +257,16 @@ class VMVersion:
         try:
             if os.path.exists(self.infos_file):
                 with VMDB(self.infos_file) as db:
-                    state=VMState(db.state)
-                    if state==VMState.RUNNING and self._update_running_state():
-                        state=VMState(db.state)
-                    return state
+                    dbstate=db.state
+                    if dbstate is not None:
+                        state=VMState(dbstate)
+                        if state==VMState.RUNNING and self._update_running_state():
+                            state=None
+                            dbstate=db.state
+                            if dbstate is not None:
+                                state=VMState(dbstate)
+                        return state
+            return None
         except Exception as e: # noqa: BLE001
             syslog.syslog(syslog.LOG_WARNING, f"Failed to get the state of VM {self}: {e}")
         return None
@@ -353,6 +359,17 @@ class VMVersion:
                 os.remove(fname)
             except FileNotFoundError:
                 pass
+
+    def keep(self, message:str|None=None):
+        """Keep a VM version which is stated to be discarded
+        """
+        try:
+            if os.path.exists(self.infos_file):
+                with VMDB(self.infos_file) as db:
+                    if db.state==VMState.DISCARDED.value:
+                        db.add_event(EventType.VM_KEPT, message)
+        except Exception as e: # noqa: BLE001
+            syslog.syslog(syslog.LOG_WARNING, f"Failed to keep VM {self}: {e}")
 
     def initialize_files(self, size_mb:int, secure_boot:bool=True, dest_uid:int|None=None, dest_gid:int|None=None):
         """Create initial default files.
@@ -634,7 +651,7 @@ class VMVersion:
         """Get the history of the VM version (limiting it to what's not in its parent
         if a parent VM version is specified)
         """
-        evtypes=[EventType.INFORMATIONAL, EventType.VM_CREATED, EventType.VM_STARTED, EventType.VM_SHUTDOWN, EventType.VM_DISCARDED]
+        evtypes=[EventType.INFORMATIONAL, EventType.VM_CREATED, EventType.VM_STARTED, EventType.VM_SHUTDOWN, EventType.VM_DISCARDED, EventType.VM_KEPT]
         last_event:Event|None=None
         if parent is not None:
             try:

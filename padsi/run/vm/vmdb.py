@@ -48,6 +48,7 @@ class EventType(int, enum.Enum):
     ATTRIBUTE_SET = 4
     ATTRIBUTE_UNSET = 5
     INFORMATIONAL = 6
+    VM_KEPT = 7
 
 def _evtype_to_str(evtype:EventType) -> str:
     match evtype:
@@ -65,6 +66,8 @@ def _evtype_to_str(evtype:EventType) -> str:
             return "Attribute unset"
         case EventType.INFORMATIONAL:
             return "Information"
+        case EventType.VM_KEPT:
+            return "VM kept"
         case _:
             raise VMDbException(f"Unhandled EventType '{evtype}'")
 
@@ -75,7 +78,7 @@ class Event:
     descr: str
 
     def __str__(self) -> str:
-        dt=datetime.datetime.fromtimestamp(self.ts, datetime.timezone.utc)
+        dt=datetime.datetime.fromtimestamp(self.ts, datetime.UTC)
         return f"@{dt} [{_evtype_to_str(self.type)}] {self.descr}"
 
     def __eq__(self, other):
@@ -105,25 +108,30 @@ class VMDB:
         return self._db.is_being_used()
 
     @property
-    def state(self) -> str:
+    def state(self) -> str|None:
         """Get the VM's state as a string
         """
-        events=self.get_events([EventType.VM_SHUTDOWN, EventType.VM_DISCARDED, EventType.VM_STARTED, EventType.VM_CREATED], count_limit=1)
+        events=self.get_events([EventType.VM_SHUTDOWN, EventType.VM_DISCARDED, EventType.VM_KEPT, EventType.VM_STARTED, EventType.VM_CREATED])
         if len(events)==0:
             raise VMDbException("No event recorded for the VM version")
 
-        ev=events[0]
         from . import version
-        match ev.type:
-            case EventType.VM_CREATED:
-                return version.VMState.CREATED.value
-            case EventType.VM_STARTED:
-                return version.VMState.RUNNING.value
-            case EventType.VM_SHUTDOWN:
-                return version.VMState.STOPPED.value
-            case EventType.VM_DISCARDED:
-                return version.VMState.DISCARDED.value
-        raise VMDbException(f"CODEBUG, got event of type '{ev.type}'")
+        discarded_is_stopped=False
+        for ev in events:
+            match ev.type:
+                case EventType.VM_CREATED:
+                    return version.VMState.CREATED.value
+                case EventType.VM_STARTED:
+                    return version.VMState.RUNNING.value
+                case EventType.VM_SHUTDOWN:
+                    return version.VMState.STOPPED.value
+                case EventType.VM_DISCARDED:
+                    return version.VMState.STOPPED.value if discarded_is_stopped else version.VMState.DISCARDED.value
+                case EventType.VM_KEPT:
+                    discarded_is_stopped=True
+                case _:
+                    raise VMDbException(f"CODEBUG, got event of type '{ev.type}'")
+        return None
 
     def set_state(self, state:str, context:str|None=None) -> int:
         """Define the state
@@ -190,7 +198,7 @@ class VMDB:
             descr=descr.strip()
             if not descr:
                 descr=None
-        now=datetime.datetime.now(datetime.timezone.utc)
+        now=datetime.datetime.now(datetime.UTC)
         now_ts=int(datetime.datetime.timestamp(now))
         if forced_ts is not None:
             if not isinstance(forced_ts, int) or abs(forced_ts-now_ts)>2:

@@ -60,13 +60,23 @@ subparser=subparsers.add_parser("vm-discard", help="Discard a VM version")
 subparser.set_defaults(cmde="vm-discard")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to discard")
 subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
-                       help="VM name(s)/version(s) in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
+                       help="VM name(s)/version(s) in the form '<base|user|snapshot>.[version]' or 'staged' or a nickname")
 subparser.add_argument("--force", action="store_true", help="Force the removal")
+
+subparser=subparsers.add_parser("vm-keep", help="Keep a VM version which is marked as discarded")
+subparser.set_defaults(cmde="vm-keep")
+subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to keep")
+subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
+                       help="VM name(s)/version(s) in the form '<base|user|snapshot>.[version]' or 'staged' or a nickname")
+subparser.add_argument("--message", "-m", type=str, help="VM keep associated comment")
 
 subparser=subparsers.add_parser("vm-create-launcher", help="Create a desktop entry launcher for a specific virtual machine")
 subparser.set_defaults(cmde="vm-create-launcher")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine")
 subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("--app-name", type=str, help="'Application name' for the desktop launcher")
+subparser.add_argument("--app-descr", type=str, help="'Application description' for the desktop launcher")
+subparser.add_argument("--app-icon", type=str, help="'Application icon' for the desktop launcher")
 
 subparser=subparsers.add_parser("vm-delete-launcher", help="Delete a desktop entry launcher for a virtual machine")
 subparser.set_defaults(cmde="vm-delete-launcher")
@@ -117,6 +127,20 @@ try:
             else:
                 if len(versions)>0:
                     for vmversion in versions:
+                        print(f"{vmversion}")
+                else:
+                    print("No VM version specified")
+
+        case "vm-keep":
+            uversions:list[str]=[]
+            for vm_name in args["vm-name"]:
+                data=client.vm_keep(args["vm-id"], vm_name, args.get("message"))
+                uversions+=data
+            if use_json:
+                print(f"{json.dumps(uversions, indent=4)}")
+            else:
+                if len(uversions)>0:
+                    for vmversion in uversions:
                         print(f"{vmversion}")
                 else:
                     print("No VM version specified")

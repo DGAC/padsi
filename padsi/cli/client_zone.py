@@ -49,6 +49,17 @@ class Client(BaseClient):
         }
         return self.delete("/vm", data)
 
+    def vm_keep(self, vm_id:str, vm_version:str, message:str|None) -> list[str]:
+        """Keep a discarded VM version
+        """
+        data={
+            "action": "keep",
+            "vm-id": vm_id,
+            "vm-version": vm_version,
+            "message": message
+        }
+        return self.put("/vm", data) # pyright: ignore
+
     def get_vm_status(self, vm_id:str, verbose:bool=False):
         data={
             "vm-id": vm_id,
@@ -74,10 +85,13 @@ class Client(BaseClient):
         }
         return self.post("/vm-display", data)
 
-    def vm_launcher_create(self, vm_id:str, nickname:str|None=None):
+    def vm_launcher_create(self, vm_id:str, nickname:str|None=None, app_name:str|None=None, app_descr:str|None=None, app_icon:str|None=None):
         data={
             "vm-id": vm_id,
-            "nickname": nickname
+            "nickname": nickname,
+            "app-name": app_name,
+            "app-descr": app_descr,
+            "app-icon": app_icon
         }
         return self.post("/vm-launcher", data)
 

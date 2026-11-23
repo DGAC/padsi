@@ -156,17 +156,17 @@ subparser.add_argument("--network-of-zone", type=str, help="Zone's network to us
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to install")
 subparser.add_argument("--resource", type=str, help="Extra ISO images or files to be used during the update", action="append")
 
-subparser=subparsers.add_parser("vm-publish", help="Publish a staged version for the end users")
+subparser=subparsers.add_parser("vm-publish", help="Publish the staged VM version")
 subparser.set_defaults(cmde="vm-publish")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to publish")
 subparser.add_argument("--message", "-m", type=str, help="Publish comment")
 
 subparser=subparsers.add_parser("vm-discard", help="Discard a VM version")
 subparser.set_defaults(cmde="vm-discard")
+subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to discard")
 subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
                        help="VM name(s)/version(s) in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
-subparser.add_argument("--zone", type=str, help="Zone in which the VM version is (must be specified for user and snapshot VM versions)")
 subparser.add_argument("--force", action="store_true", help="Force the removal")
 
 subparser=subparsers.add_parser("vm-clean", help="Discard all the VM versions which can safely be discarded")
@@ -176,10 +176,18 @@ subparser.add_argument("--zone", type=str, help="Zone to clean (defaults to all 
 
 subparser=subparsers.add_parser("vm-merge", help="Merge the contents of a VM version with the VM version it comes from")
 subparser.set_defaults(cmde="vm-merge")
+subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to merge")
 subparser.add_argument("vm-name", type=str, help="VM version in the form '[<user ID>/]<base|user|snapshot>.<version>'")
-subparser.add_argument("--zone", type=str, help="Zone in which the VM version is (must be specified for user and snapshot VM versions)")
 subparser.add_argument("--message", "-m", type=str, help="Merge comment")
+
+subparser=subparsers.add_parser("vm-keep", help="Keep a VM version which is marked as discarded")
+subparser.set_defaults(cmde="vm-keep")
+subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is")
+subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to keep")
+subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
+                       help="VM name(s)/version(s) in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
+subparser.add_argument("--message", "-m", type=str, help="VM keep associated comment")
 
 subparser=subparsers.add_parser("vm-status", help="List the status of a VM (files, ...)")
 subparser.set_defaults(cmde="vm-status")
@@ -460,21 +468,21 @@ def _parse_time_spec(spec:str) -> datetime.datetime:
         return datetime.datetime.strptime(spec, "%Y%m%d-%H:%M:%S").astimezone()
     except Exception:
         try:
-            return datetime.datetime.strptime(spec, "%Y%m%d").replace(tzinfo=datetime.timezone.utc)
+            return datetime.datetime.strptime(spec, "%Y%m%d").replace(tzinfo=datetime.UTC)
         except Exception:
             try:
-                return datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(int(spec))
+                return datetime.datetime.now(datetime.UTC)-datetime.timedelta(int(spec))
             except Exception:
                 raise Exception(f"Invalid time specification '{spec}'")
 
 def _compute_since_timestamp(since:str|None):
     if since is None:
-        return datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(1)
+        return datetime.datetime.now(datetime.UTC)-datetime.timedelta(1)
     return _parse_time_spec(since)
 
 def _compute_until_timestamp(until:str|None):
     if until is None:
-        return datetime.datetime.now(datetime.timezone.utc)
+        return datetime.datetime.now(datetime.UTC)
     return _parse_time_spec(until)
 
 def _get_logs_dirs(object:config.Zone|config.AdminNS|None, vms:list[str]|None) -> dict[str|None,str]:
@@ -526,7 +534,7 @@ def _parse_dns_log(logs_file:str, vm: str|None, show_allowed: bool, show_blocked
                     name=data.get("name")
 
                     if data.get("type") in ("A", "AAAA"):
-                        ts=datetime.datetime.strptime(ts, "%Y%m%d-%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+                        ts=datetime.datetime.strptime(ts, "%Y%m%d-%H:%M:%S").replace(tzinfo=datetime.UTC)
                         if show_allowed and data.get("action")=="req-allow" and ts>=since_ts and ts<=until_ts:
                                 egr=dgroups.get(name)
                                 if egr is None or not egr.add_event(ts):
@@ -600,7 +608,7 @@ def _parse_firewall_log(logs_dir:str, vm: str|None, show_allowed: bool, show_blo
 
     for fname in os.listdir(logs_dir):
         if fname.startswith("firewall.") and fname.endswith(".json"):
-            start_ts=datetime.datetime.strptime(fname[9:-5], "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc)
+            start_ts=datetime.datetime.strptime(fname[9:-5], "%Y-%m-%d").replace(tzinfo=datetime.UTC)
             if start_ts>=since_ts-datetime.timedelta(days=1) and start_ts<=until_ts:
                 logs_file=os.path.join(logs_dir, fname)
                 try:
@@ -609,7 +617,7 @@ def _parse_firewall_log(logs_dir:str, vm: str|None, show_allowed: bool, show_blo
                             try:
                                 data=json.loads(line)
                                 (ts, *_)=data["timestamp"].split(".")
-                                ts=datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+                                ts=datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.UTC)
                                 if ts>=since_ts and ts<=until_ts:
                                     in_iface=data.get("in_iface")
                                     out_iface=data.get("out_iface")
@@ -697,7 +705,7 @@ def _parse_proxy_log(logs_dir:str, vm: str|None, show_allowed: bool, show_failed
     for fname in os.listdir(logs_dir):
         if fname.startswith("web-infra.") and fname.endswith(".json"):
             try:
-                start_ts=datetime.datetime.strptime(fname[10:-5], "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc)
+                start_ts=datetime.datetime.strptime(fname[10:-5], "%Y-%m-%d").replace(tzinfo=datetime.UTC)
             except Exception:
                 raise Exception(f"Could not convert '{fname[10:-5]} ({fname})' to a timestamp")
             if start_ts>=since_ts-datetime.timedelta(days=1) and start_ts<=until_ts:
@@ -708,7 +716,7 @@ def _parse_proxy_log(logs_dir:str, vm: str|None, show_allowed: bool, show_failed
                             try:
                                 data=json.loads(line)
                                 (ts, *_)=data["timestamp"].split(".")
-                                ts=datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+                                ts=datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.UTC)
                                 if ts>=since_ts and ts<=until_ts:
                                     # don't report if corresponds to a VM
                                     (cl_ip, cl_port)=_get_client_ip_port(data.get("spans"))
@@ -1104,15 +1112,30 @@ try:
 
         case "vm-discard":
             client=get_service_client(True)
-            versions:list[str]=[]
+            dversions:list[str]=[]
             for vm_name in args["vm-name"]:
-                data=client.vm_discard(args["vm-id"], vm_name, args.get("zone"), force=args["force"])
-                versions+=data
+                data=client.vm_discard(args["vm-id"], vm_name, args["zone-name"], force=args["force"])
+                dversions+=data
             if use_json:
-                print(f"{json.dumps(versions, indent=4)}")
+                print(f"{json.dumps(dversions, indent=4)}")
             else:
-                if len(versions)>0:
-                    for vmversion in versions:
+                if len(dversions)>0:
+                    for vmversion in dversions:
+                        print(f"{vmversion}")
+                else:
+                    print("No VM version specified")
+
+        case "vm-keep":
+            client=get_service_client(True)
+            uversions:list[str]=[]
+            for vm_name in args["vm-name"]:
+                data=client.vm_keep(args["vm-id"], vm_name, args["zone-name"], args.get("message"))
+                uversions+=data
+            if use_json:
+                print(f"{json.dumps(uversions, indent=4)}")
+            else:
+                if len(uversions)>0:
+                    for vmversion in uversions:
                         print(f"{vmversion}")
                 else:
                     print("No VM version specified")
@@ -1128,8 +1151,7 @@ try:
 
         case "vm-merge":
             client=get_service_client(True)
-            data=client.vm_merge(args["vm-id"],
-               args.get("vm-name"), args.get("zone"), args["message"]) # pyright: ignore
+            data=client.vm_merge(args["vm-id"], args["vm-name"], args["zone-name"], args.get("message"))
             if use_json:
                 print(f"{json.dumps(data, indent=4)}")
             else:
