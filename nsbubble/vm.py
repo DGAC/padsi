@@ -235,6 +235,7 @@ class VMSpecs:
                             # "tap:<interface>" for TAP networking using the specified host's interface
     graphical_device:bool=True # True if the VM has some sort of UI component (to be used with a viewer)
     secure_boot:bool=True   # is SecureBoot enabled?
+    os_variant:str="linux"  # "linux" or "windows"
 
     @property
     def tap_iface(self) -> str|None:
@@ -428,18 +429,29 @@ class BubbleVM(nsbubble.Bubble):
         else:
             args+=["-net", "none"]
 
-        # UI settings
+        # UI settings, Spice VDAgent
         if self._vm_spec.graphical_device:
-            args+=[
-                # Spice VDAgent
-                "-spice", f"unix=on,addr={self._spice_sock},disable-ticketing=on,image-compression=off,seamless-migration=on",
-                "-device", "virtio-serial",
-                "-chardev", "spicevmc,id=vdagent,debug=0,name=vdagent",
-                "-device", "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
-                "-vga", "qxl",
-                "-global", "qxl-vga.vram_size=262144",
-                "-global", "qxl-vga.ram_size=262144",
-            ]
+            match self._vm_spec.os_variant:
+                case "linux":
+                    args+=[
+                        "-spice", f"unix=on,addr={self._spice_sock},disable-ticketing=on,image-compression=off,seamless-migration=on,gl=on",
+                        "-device", "virtio-serial",
+                        "-chardev", "spicevmc,id=vdagent,debug=0,name=vdagent",
+                        "-device", "virtio-vga-gl",
+                        "-device", "virtserialport,chardev=vdagent,name=com.redhat.spice.0"
+                    ]
+                case "windows":
+                    args+=[
+                        "-spice", f"unix=on,addr={self._spice_sock},disable-ticketing=on,image-compression=off,seamless-migration=on",
+                        "-device", "virtio-serial",
+                        "-chardev", "spicevmc,id=vdagent,debug=0,name=vdagent",
+                        "-device", "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
+                        "-vga", "qxl",
+                        "-global", "qxl-vga.vram_size=393216",
+                        "-global", "qxl-vga.ram_size=393216",
+                    ]
+                case _:
+                    raise VMException(f"Invalid OS variant '{self._vm_spec.os_variant}'")
         else:
             args+=["-nographic"]
 

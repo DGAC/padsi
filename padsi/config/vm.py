@@ -101,6 +101,7 @@ class VirtualMachine:
                 net_type=self._vm_specs.net_type,
                 graphical_device=True,
                 secure_boot=self._vm_specs.secure_boot,
+                os_variant=self._os_variant
             )
         else:
             vm_specs = self._vm_specs
@@ -330,6 +331,7 @@ def load_vm_file(path: str, root_path: str, named_netres: dict[str, NetworkResso
                     disk_size_mb=disk_size_mb,
                     net_type=None if not with_net else "tap:tapvm",
                     secure_boot=secure_boot,
+                    os_variant=os_variant
                 )
 
                 # mount points
