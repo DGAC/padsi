@@ -441,7 +441,9 @@ class Bubble:
             self._tmpdir=tempfile.TemporaryDirectory()
             self._run_dir=self._tmpdir.name
         elif not os.path.isdir(run_dir):
-            raise BubbleException(f"Path '{run_dir}' does not exist or is not a directory")
+            if os.path.exists(run_dir):
+                raise BubbleException(f"Path '{run_dir}' is not a directory")
+            raise BubbleException(f"Path '{run_dir}' does not exist")
         else:
             self._run_dir=run_dir
         self._init_prog=os.path.dirname(os.path.realpath(__file__))+"/init"

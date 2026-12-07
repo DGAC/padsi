@@ -376,7 +376,7 @@ class VMVersion:
         If this VM version is complete, an exception is raised, otherwise any existing file is first removed
         """
         if self.is_complete:
-            raise VMException("A VM version already exists")
+            raise VMException("VM version already exists (delete it if necessary)")
         self.discard_files()
 
         try:

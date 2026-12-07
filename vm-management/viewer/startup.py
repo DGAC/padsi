@@ -19,21 +19,21 @@
 
 import os
 import textwrap
+from typing import ClassVar
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("GLib", "2.0")
-from gi.repository import (GdkPixbuf, GLib,  # noqa: E402 # pyright: ignore
-                           GObject, Gtk)
+from gi.repository import GdkPixbuf, GLib, GObject, Gtk  # pyright: ignore
 
 
 class VMStartupWidget(Gtk.Box):
     """Widget to show statup information about a VM
     It also allows the user to request cancelling the VM startup, or request showing the VM's console
     """
-    __gsignals__ = {
+    __gsignals__:ClassVar = {
         "show-console-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "cancel-requested": (GObject.SignalFlags.RUN_FIRST, None, ())
     }

@@ -270,13 +270,21 @@ if __name__=="__main__":
             if _debug:
                 syslog.syslog(syslog.LOG_INFO, "Connected to the FW socket")
             break
-        except (FileNotFoundError, ConnectionRefusedError):
+        except ConnectionRefusedError:
             if counter==0:
-                syslog.syslog(syslog.LOG_INFO, f"FW socket '{fw_socket_file}' is not present yet or FW refusing the connection, waiting a bit")
+                syslog.syslog(syslog.LOG_INFO, "FW is refusing the connection, waiting a bit")
             counter+=1
             if counter>=10:
-                syslog.syslog(syslog.LOG_ERR, f"Could not connect the Unix socket to '{fw_socket_file}': not present yet or FW refusing the connection")
+                syslog.syslog(syslog.LOG_ERR, "Could not connect the Unix socket: FW refusing the connection")
                 sys.exit(2)
+            time.sleep(1)
+        except FileNotFoundError:
+            if counter==0:
+                syslog.syslog(syslog.LOG_INFO, f"FW socket '{fw_socket_file}' is not present yet, waiting a bit")
+            counter+=1
+            if counter>=10:
+                syslog.syslog(syslog.LOG_ERR, f"Could not connect the Unix socket to '{fw_socket_file}': not present yet")
+                sys.exit(3)
             time.sleep(1)
         except Exception as e: # noqa: BLE001
             syslog.syslog(syslog.LOG_ERR, f"Could not connect the Unix socket to '{fw_socket_file}': {e}")

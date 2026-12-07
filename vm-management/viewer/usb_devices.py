@@ -26,16 +26,20 @@ import os
 import re
 import subprocess
 import syslog
+from typing import ClassVar
 
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GObject, Gtk  # noqa: E402 # pyright: ignore
+from gi.repository import GObject, Gtk  # pyright: ignore
 
 gi.require_version('SpiceClientGLib', '2.0')
-from gi.repository import SpiceClientGLib  # noqa: E402 # pyright: ignore
+from gi.repository import SpiceClientGLib  # pyright: ignore
 
 _debug=False
+
+class USBDeviceException(Exception):
+    pass
 
 class USBDeviceType(str, enum.Enum):
     """USB device types"""
@@ -69,9 +73,9 @@ def _get_usb_device_type(bus:int, addr:int) -> tuple[USBDeviceType,str,str]:
     manufacturer:str|None=None
     product:str|None=None
     dtype:USBDeviceType=USBDeviceType.OTHER
-    p=subprocess.run(["lsusb", "-v", "-s", f"{bus:03d}:{addr:03d}"], capture_output=True, text=True)
+    p=subprocess.run(["lsusb", "-v", "-s", f"{bus:03d}:{addr:03d}"], capture_output=True, text=True, check=False)
     if p.returncode!=0:
-        raise Exception(f"Could not get infos. about USB device {bus:03d}:{addr:03d}")
+        raise USBDeviceException(f"Could not get infos. about USB device {bus:03d}:{addr:03d}")
     for line in p.stdout.splitlines():
         line=line.strip()
         if line.startswith("bInterfaceClass"):
@@ -93,9 +97,9 @@ def _get_root_live_partition(exception_if_no_live=True):
     """Get the live partition from which the system has booted.
     Returns devfile, for ex.: /dev/vda3"""
     # get the overlay's 'lower dir'
-    p=subprocess.run(["mount"], capture_output=True, text=True)
+    p=subprocess.run(["mount"], capture_output=True, text=True, check=False)
     if p.returncode!=0:
-        raise Exception(f"Could not list mount points: {p.stderr if p.stderr else p.stdout}")
+        raise USBDeviceException(f"Could not list mount points: {p.stderr if p.stderr else p.stdout}")
     mounts=p.stdout
     ovline=None
     for line in mounts.splitlines():
@@ -105,7 +109,7 @@ def _get_root_live_partition(exception_if_no_live=True):
             break
     if ovline is None:
         if exception_if_no_live:
-            raise Exception("Could not identify the overlay filesystem")
+            raise USBDeviceException("Could not identify the overlay filesystem")
         return None
 
     parts=re.split(r'\(|\)', ovline)
@@ -117,7 +121,7 @@ def _get_root_live_partition(exception_if_no_live=True):
             # dir will be something like "/run/live/rootfs/filesystem.squashfs/"
             break
     if lowerdir is None:
-        raise Exception("Could not identify overlay's lower dir")
+        raise USBDeviceException("Could not identify overlay's lower dir")
 
     # get the loop device associated with the overlay's lower dir
     loopdev=None
@@ -128,30 +132,30 @@ def _get_root_live_partition(exception_if_no_live=True):
             (loopdev, _)=line.split(" ", 1)
             break
     if loopdev!="/dev/loop0": # at this point, should always be loop0, otherwise something is very wrong...
-        raise Exception(f"Unexpected loop device '{loopdev}'")
+        raise USBDeviceException(f"Unexpected loop device '{loopdev}'")
 
     # get the file serving as backend for the loopdev
-    p=subprocess.run(["/sbin/losetup", "-l", "-J", loopdev], capture_output=True, text=True) # as JSON!
+    p=subprocess.run(["/sbin/losetup", "-l", "-J", loopdev], capture_output=True, text=True, check=False) # as JSON!
     if p.returncode!=0:
-        raise Exception(f"Could not list loop devices set up: {p.stderr if p.stderr else p.stdout}")
+        raise USBDeviceException(f"Could not list loop devices set up: {p.stderr if p.stderr else p.stdout}")
     data=json.loads(p.stdout)
     backend=data["loopdevices"][0]["back-file"]
 
     # get the mounted device partition holding that backend file
-    p=subprocess.run(["df", os.path.dirname(backend)], capture_output=True, text=True) # use the dirname and not the file itself for access permissions issues
+    p=subprocess.run(["df", os.path.dirname(backend)], capture_output=True, text=True, check=False) # use the dirname and not the file itself for access permissions issues
     if p.returncode!=0:
-        raise Exception(f"Could not use df: {p.stderr if p.stderr else p.stdout}")
+        raise USBDeviceException(f"Could not use df: {p.stderr if p.stderr else p.stdout}")
     first=True
     for line in p.stdout.splitlines():
         if first:
             first=False
         else:
-            (devfile, dummy)=line.split(" ", 1)
+            (devfile, _)=line.split(" ", 1)
             # devfile will be like "/dev/vda3"
             if not devfile.startswith("/dev/vd") and not devfile.startswith("/dev/sd"):
-                raise Exception(f"Invalid boot partition '{devfile}'")
+                raise USBDeviceException(f"Invalid boot partition '{devfile}'")
             return devfile
-    raise Exception(f"Internal error: boot partition is not mounted, where is the '{backend}' file ???")
+    raise USBDeviceException(f"Internal error: boot partition is not mounted, where is the '{backend}' file ???")
 
 class USBDevice(GObject.GObject):
     """Represents an USB device which can be "redirected" to a VM
@@ -159,7 +163,7 @@ class USBDevice(GObject.GObject):
     # notation:
     # 'usb_dev' usually represents a SpiceUsbDevice
     # 'dev' usually represents a UsbDevice object (this class)
-    __gsignals__ = {
+    __gsignals__:ClassVar = {
         "state-changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
@@ -208,7 +212,7 @@ class USBDevice(GObject.GObject):
         add_to_redirect=False
 
         try:
-            (manufacturer, product, vendorproduct, bus, addr)=descr.split("|")
+            (_manufacturer, _product, vendorproduct, bus, addr)=descr.split("|")
             bus=int(bus)
             addr=int(addr)
             (vendor_id, product_id)=vendorproduct.split(":")
@@ -225,25 +229,24 @@ class USBDevice(GObject.GObject):
                 #  in case we are using a live Linux, remove mass storage device if it's where the live Linux is
                 if add_to_redirect and dtype==USBDeviceType.MASS_STORAGE and root_dev:
                     # check that this device is not the one where a live Linux resides
-                    p=subprocess.run(["udevadm", "info", "-n", root_dev ,"-a"], capture_output=True, text=True)
+                    p=subprocess.run(["udevadm", "info", "-n", root_dev ,"-a"], capture_output=True, text=True, check=False)
                     if p.returncode==0:
                         found=0
                         for line in p.stdout.splitlines():
-                            if '=="%s"'%vendor_id in line and "{idVendor}" in line:
-                                found+=1
-                            elif '=="%s"'%product_id in line and "{idProduct}" in line:
+                            if f'=="{vendor_id}"' in line and "{idVendor}" in line or \
+                                f'=="{product_id}"' in line and "{idProduct}" in line:
                                 found+=1
                             if found==2:
                                 add_to_redirect=False
                                 break
             return cls(usb_dev, dev_id, human, with_plugged_timestamp) if add_to_redirect else None
-        except Exception:
+        except Exception: # noqa: BLE001
             return None
 
 class USBDeviceWidget(Gtk.Box):
     """Widget to represent a USBDevice and allow the user to ask for its redirection
     """
-    __gsignals__ = {
+    __gsignals__:ClassVar = {
         "add-redirection": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "del-redirection": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }

@@ -59,7 +59,10 @@ while True:
             viewer_proc=psutil.Process(viewer_pid)
         break
     except Exception: # noqa: BLE001
-        syslog.syslog(syslog.LOG_ERR, f"Could not find either QEMU (PID {qemu_pid}) or the viewer (PID {viewer_pid}) process")
+        if qemu_proc is None:
+            syslog.syslog(syslog.LOG_ERR, f"Could not find the QEMU (PID {qemu_pid}) process")
+        if viewer_proc is None:
+            syslog.syslog(syslog.LOG_ERR, f"Could not find the viewer (PID {viewer_pid}) process")
         if counter>10:
             break
 
