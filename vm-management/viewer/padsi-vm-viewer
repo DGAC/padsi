@@ -27,6 +27,7 @@ import signal
 import syslog
 import threading
 import time
+from typing import ClassVar
 
 import gi
 import requests
@@ -34,15 +35,17 @@ from console import VMConsoleWidget
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("GLib", "2.0")
-from gi.repository import GLib, GObject, Gtk  # noqa: E402 # pyright: ignore
-from startup import VMStartupWidget  # noqa: E402 # pyright: ignore
+from gi.repository import GLib, GObject, Gtk  # pyright: ignore
+from startup import VMStartupWidget  # pyright: ignore
+from vmm import QMP
 
 admin_port=12
 vm_ip_address="192.168.244.2"
 
 # command line "arguments"
 parser=argparse.ArgumentParser()
-parser.add_argument("spice_socket", type=str, help="Unix socket absolute path where QEMu's Spice is listening")
+parser.add_argument("spice_socket", type=str, help="Unix socket absolute path to QEMU's Spice service")
+parser.add_argument("monitor_socket", type=str, help="Unix socket absolute path to QEMU's monitor service")
 parser.add_argument("vm_descr", type=str, help="Description of the virtual machine configuration")
 parser.add_argument("vm_usage", type=str, help="Usage of the virtual machine")
 parser.add_argument("os_info", type=str, help="VM's OS information, as a '/' separated list of values, like 'windows/11' or 'linux/debian/12'")
@@ -57,7 +60,7 @@ class InstallUpdateApplicationWindow(Gtk.ApplicationWindow):
     """Class to override the default application window which is that it's destroyed when the use clicks on the cross icon in the bar (or ALT+F4)
     to be able to ask confirmation before cancelling an installation or update
     """
-    def do_delete_event(self, event):
+    def do_delete_event(self, _event):
         dialog=Gtk.MessageDialog(transient_for=self, flags=0,
                                  message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.YES_NO,
                                  text="Discard the virtual machine?")
@@ -65,18 +68,16 @@ class InstallUpdateApplicationWindow(Gtk.ApplicationWindow):
         response=dialog.run()
         dialog.destroy()
 
-        if response==Gtk.ResponseType.YES:
-            return False # let the default behaviour which closes the window
-        return True # disable the default behaviour
+        return response!=Gtk.ResponseType.YES # False to let the default behaviour which closes the window
 
 class RunApplicationWindow(Gtk.ApplicationWindow):
     """Class to override the default application window which is that it's destroyed when the use clicks on the cross icon in the bar (or ALT+F4)
     to be able to ask what to do: hide window, discard VM or cancel
     """
-    __gsignals__ = {
+    __gsignals__:ClassVar = {
         "vm-discard": (GObject.SignalFlags.RUN_FIRST, None, ())
     }
-    def do_delete_event(self, event):
+    def do_delete_event(self, _event):
         dialog=Gtk.MessageDialog(transient_for=self, flags=0,
                                  message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
                                  text="Choose what to do")
@@ -106,7 +107,7 @@ class VMViewerApplication(Gtk.Application):
 
     If the USR1 signal is received, then show the console window if it exists or the startup window otherwise
     """
-    def __init__(self, vm_nickname:str, vm_descr:str, vm_usage:str, icon_path:str, spice_socket:str, start_hidden:bool, always_discard:bool,
+    def __init__(self, vm_nickname:str, vm_descr:str, vm_usage:str, icon_path:str, spice_socket:str, monitor_socket:str, start_hidden:bool, always_discard:bool,
                  app_id:str|None, *args, **kwargs):
         super().__init__(*args, application_id=app_id if app_id is not None else "padsi-vm-viewer", **kwargs) # it should idealy be org.padsi.VMViewer WM_CLASS is still "padsi-vm-viewer"
         self._vm_nickname:str|None=vm_nickname if vm_nickname else None
@@ -114,6 +115,7 @@ class VMViewerApplication(Gtk.Application):
         self._vm_descr=vm_descr
         self._icon_path=icon_path
         self._spice_socket=spice_socket
+        self._qmp:QMP|None=None if monitor_socket is None else QMP(monitor_socket)
         self._windows_can_be_shown=not start_hidden
         self._vm_always_discarded=always_discard
 
@@ -141,7 +143,6 @@ class VMViewerApplication(Gtk.Application):
                 return f"{self._vm_descr} (OS install)"
             case _:
                 return f"{self._vm_descr} (unknown usage)"
-        return "???"
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -165,8 +166,8 @@ class VMViewerApplication(Gtk.Application):
             return False # terminate the timer
         except queue.Empty:
             pass
-        except Exception as e:
-            syslog.syslog(syslog.LOG_WARNING, f"Failed to check on Queue: {str(e)}")
+        except Exception as e: #noqa: BLE001
+            syslog.syslog(syslog.LOG_WARNING, f"Failed to check on Queue: {e}")
         return True # keep the timer
 
     def _show_console_timout_cb(self):
@@ -204,11 +205,11 @@ class VMViewerApplication(Gtk.Application):
                     else:
                         syslog.syslog(syslog.LOG_DEBUG, f"UserSessionOpened is: {data.get('UserSessionOpened')}")
                 except requests.exceptions.HTTPError as e:
-                    syslog.syslog(syslog.LOG_WARNING, f"Wrong PADSI VM agent API version: {str(e)}")
+                    syslog.syslog(syslog.LOG_WARNING, f"Wrong PADSI VM agent API version: {e}")
                 except (requests.exceptions.ConnectTimeout, requests.exceptions.ConnectionError):
                     pass # the PADSI agent may not be listening yet
-                except Exception as e:
-                    syslog.syslog(syslog.LOG_WARNING, f"Failed to interogate the VM's PADSI agent to know if the user session is opened: {str(e)}")
+                except Exception as e: # noqa: BLE001
+                    syslog.syslog(syslog.LOG_WARNING, f"Failed to interogate the VM's PADSI agent to know if the user session is opened: {e}")
 
     def do_activate(self):
         if not self._windows_can_be_shown:
@@ -258,7 +259,7 @@ class VMViewerApplication(Gtk.Application):
         self._console_win=None
         self._actions_widget=None
 
-    def _show_console_cb(self, *args):
+    def _show_console_cb(self, *_args):
         self._switched_to_console=True
         if not self._windows_can_be_shown:
             return
@@ -275,17 +276,19 @@ class VMViewerApplication(Gtk.Application):
             win.resize(w, h)
             self._console_win=win
 
-            wid=VMConsoleWidget(unix_socket=self._spice_socket)
+            wid=VMConsoleWidget(unix_socket=self._spice_socket, qmp=self._qmp)
             win.add(wid)
             wid.session_connect()
             self._actions_widget=wid.actions
 
             wid.actions.connect("fullscreen", self._fullscreen_cb)
             wid.actions.connect("console-hide", self._hide_cb)
+            wid.actions.connect("cdinsert", self._cdinsert_cb)
+            wid.actions.connect("cdeject", self._cdeject_cb)
             wid.actions.connect("discard", self._discard_cb)
             wid.actions.connect("shutdown", self._shutdown_cb)
             wid.actions.connect("error", self._error_cb)
-            win.show_all()
+            win.show()
             wid.actions.set_vm_always_discard(self._vm_always_discarded)
 
             self._switched_to_console=True
@@ -294,7 +297,7 @@ class VMViewerApplication(Gtk.Application):
         if self._startup_win is not None:
             self._startup_win.destroy()
 
-    def _fullscreen_cb(self, widget, fullscreen):
+    def _fullscreen_cb(self, _widget, fullscreen):
         if self._console_win is not None:
             if fullscreen:
                 self._console_win.fullscreen()
@@ -304,6 +307,12 @@ class VMViewerApplication(Gtk.Application):
     def _hide_cb(self, _):
         if self._console_win is not None:
             self._console_win.destroy()
+
+    def _cdinsert_cb(self, _):
+        syslog.syslog(syslog.LOG_ERR, "_cdinsert_cb")
+
+    def _cdeject_cb(self, _):
+        syslog.syslog(syslog.LOG_ERR, "_cdeject_cb")
 
     def _real_quit(self, _):
         if self._http_thread is not None:
@@ -343,7 +352,7 @@ class VMViewerApplication(Gtk.Application):
                 response.raise_for_status()
                 if self._actions_widget is not None:
                     self._actions_widget.set_sensitive(False)
-            except Exception:
+            except Exception: # noqa: BLE001
                 # display error info
                 dialog=Gtk.MessageDialog(transient_for=self._console_win, flags=0,
                                          message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CANCEL,
@@ -352,7 +361,7 @@ class VMViewerApplication(Gtk.Application):
                 dialog.run()
                 dialog.destroy()
 
-    def _error_cb(self, widget, context:str, error:str):
+    def _error_cb(self, _widget, context:str, error:str):
         dialog=Gtk.MessageDialog(transient_for=self._console_win, flags=0,
                                  message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
                                  text=context)
@@ -374,5 +383,5 @@ if __name__=="__main__":
     if icon_path is None:
         icon_path=os.path.join(base_icon_path, "generic.png")
 
-    app=VMViewerApplication(args.nickname, args.vm_descr, args.vm_usage, icon_path, args.spice_socket, args.hide, args.discard, args.appid)
+    app=VMViewerApplication(args.nickname, args.vm_descr, args.vm_usage, icon_path, args.spice_socket, args.monitor_socket, args.hide, args.discard, args.appid)
     app.run()

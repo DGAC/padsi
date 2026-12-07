@@ -339,7 +339,7 @@ class BubbleVM(nsbubble.Bubble):
             "-m", f"{self._vm_spec.mem_mb}M",
             "-cpu", "host,migratable=on,hv-time=on,hv-relaxed=on,hv-vapic=on",
             "-device", "virtio-rng-pci,max-bytes=1024,period=1000",
-            "-monitor", f"unix:{self._monitor_sock}-m,server,nowait",
+            "-qmp", f"unix:{self._monitor_sock},server,nowait",
             "-overcommit", "mem-lock=off",
             "-smp", f"{self._vm_spec.nb_cpu}",
             "-device", "intel-hda",
@@ -496,12 +496,8 @@ class BubbleVM(nsbubble.Bubble):
         """Stop the VM if it is running"""
         if self._qemu_pid is None:
             return
-        if True:
-            # dont't bother to kill the VM
-            self.api.stop_process(self._qemu_pid)
-        else:
-            # powerdown the system first
-            syslog.syslog(syslog.LOG_ERR, "TODO: powerdown the system before killing QEmu")
+        # dont't bother to kill the VM
+        self.api.stop_process(self._qemu_pid)
 
     def vm_display(self, viewer:Viewer|None=None) -> int:
         """Display the VM's UI, and return the viewer's PID
@@ -512,7 +508,9 @@ class BubbleVM(nsbubble.Bubble):
         if viewer is None:
             viewer=Viewer()
 
-        self._viewer_pid=self.api.start_process(viewer.get_arguments(self._spice_sock), ignore_status=False, extra_env=viewer.env_variables) # pyright: ignore
+        args=viewer.get_arguments(self._spice_sock, self._monitor_sock)
+        syslog.syslog(syslog.LOG_DEBUG, f"Starting VM viewer: {args}")
+        self._viewer_pid=self.api.start_process(args, ignore_status=False, extra_env=viewer.env_variables)
         return self._viewer_pid
 
 class Viewer:
@@ -533,7 +531,7 @@ class Viewer:
     def env_variables(self) -> dict[str,str]|None:
         return None
 
-    def get_arguments(self, spice_socket_file:str) -> list[str]:
+    def get_arguments(self, spice_socket_file:str, monitor_socket_file:str) -> list[str]:
         """Get the arguments to start a VM viewer, defaults to the remote-viewer program
         """
         return [self.bubble_prog_name, "--hotkeys=release-cursor=shift+f12", "-t", "Virtual Machine", f"spice+unix://{spice_socket_file}"]

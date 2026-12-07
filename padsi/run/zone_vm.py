@@ -75,7 +75,7 @@ class PadsiViewer(nsbubble.vm.Viewer):
     def env_variables(self) -> dict[str, str] | None:
         return { "PYTHONPATH": os.path.join(self._padsi_install_dir, "vm-management", "viewer") }
 
-    def get_arguments(self, spice_socket_file: str) -> list[str]:
+    def get_arguments(self, spice_socket_file: str, monitor_socket_file:str) -> list[str]:
         os_info = (
             self._vm_conf.os_variant
             if self._vm_conf.os_version is None
@@ -90,6 +90,7 @@ class PadsiViewer(nsbubble.vm.Viewer):
             options += ["--discard"]
         return [self.bubble_prog_name] + options + [
                 spice_socket_file,
+                monitor_socket_file,
                 self._vm_conf.description,
                 self._vm_conf.usage.value,
                 os_info
