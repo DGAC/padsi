@@ -63,9 +63,25 @@ passwd -d "$PADSI_USER_NAME"
     sed -e 's/^.*AutomaticLoginEnable.*/AutomaticLoginEnable = true/' -e "s/^.*AutomaticLogin[^E].*/AutomaticLogin = $PADSI_USER_NAME/" -i /etc/gdm3/daemon.conf
     true
 } || {
-    [ -f "/lib/systemd/system/getty@.service" ] && {
-        # enabling console autologin
-        sed -e "s/--noclear/--noclear -a $PADSI_USER_NAME/" -i /lib/systemd/system/getty@.service
+    [ -f "/etc/gdm/custom.conf" ] && {
+        # remove any [daemon] section
+        cat /etc/gdm/custom.conf | sed '/^\[daemon\]/,/^\[/{/^\[daemon\]/d;/^\[/!d}' > /tmp/gdm-custom.conf
+        # add autologin
+        cat >> /tmp/gdm-custom.conf << EOF
+[daemon]
+AutomaticLoginEnable = true
+AutomaticLogin = $PADSI_USER_NAME
+EOF
+        mv /tmp/gdm-custom.conf /etc/gdm/custom.conf
+        /sbin/restorecon -v /etc/gdm/custom.conf || {
+            logger -p user.info "Failed to execute '/sbin/restorecon -v /etc/gdm/custom.conf', ignoring"
+        }
+        true
+    } || {
+        [ -f "/lib/systemd/system/getty@.service" ] && {
+            # enabling console autologin
+            sed -e "s/--noclear/--noclear -a $PADSI_USER_NAME/" -i /lib/systemd/system/getty@.service
+        }
     }
 }
 
