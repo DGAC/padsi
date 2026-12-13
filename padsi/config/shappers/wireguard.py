@@ -72,8 +72,7 @@ class WireGuardTrafficShaper(TrafficShaper):
                     res=proc.returncode == 0
             except subprocess.TimeoutExpired:
                 res=False
-            if not res:
-                syslog.syslog(syslog.LOG_INFO, f"WireGuard tshaper {self.name} is {'functional' if res else 'NOT functionnal'}")
+            syslog.syslog(syslog.LOG_INFO, f"WireGuard tshaper {self.name} is {'functional' if res else 'NOT functionnal'}")
         else:
             syslog.syslog(syslog.LOG_INFO, f"WireGuard tshaper {self.name}: no ping test specified")
         return res

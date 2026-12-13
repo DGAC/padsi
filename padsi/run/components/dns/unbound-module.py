@@ -186,7 +186,7 @@ def get_A_record(data):
         addr_str=[str(c) for c in rdata]
         return ".".join(addr_str)
     except Exception: # noqa: BLE001
-        txt=f"Unhandled A record data {base64.b64encode(data).decode()}"
+        txt=f"Unhandled A record B64 data {base64.b64encode(data).decode()}"
         log_err(txt)
         plogger.warning(json.dumps({
             "action": "error",
@@ -336,6 +336,8 @@ def operate(id, event, qstate, qdata):
                                     if _debug:
                                         log_info(f"RESOLVED {qstate.qinfo.qname_str} A => {rec}")
                                     resolved_ips+=[{"TTL": ttl, "A": rec, "AAAA": None}]
+                                else:
+                                    log_err(f"Failed A record was for RESPONSE {qstate.qinfo.qname_str} for query from {req_addr}")
                                 # TODO: report on the d.security and d.trust values
                         elif rk.type_str=="AAAA":
                             d=rr.entry.data
@@ -359,6 +361,8 @@ def operate(id, event, qstate, qdata):
                                     cname+="."
                                     if cname not in resolv_basic_allow_domains:
                                         resolv_basic_allow_domains.append(cname)
+                                else:
+                                    log_err(f"Failed CNAME record was for RESPONSE {qstate.qinfo.qname_str} for query from {req_addr}")
 
                             plogger.info(json.dumps({
                                 "action": "result",

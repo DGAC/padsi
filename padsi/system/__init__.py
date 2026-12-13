@@ -18,6 +18,7 @@
 #
 
 from .network_input_manager import NetworkInputManager
+from .single_flight import SingleFlight
 from .vm_files import vm_files_analyse
 
-__all__=[ "NetworkInputManager", "vm_files_analyse" ]
+__all__=[ "NetworkInputManager", "SingleFlight", "vm_files_analyse" ]

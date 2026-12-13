@@ -271,6 +271,9 @@ class TrafficShaper:
         # to be overridden by actual implementation
         return None
 
+    def is_functionnal(self) -> bool | None:
+        return self.functionnal
+
     async def adapt(self, dns_resolvers_found: bool, host_fw: fwlib.Firewall):
         """Function called whenever the /etc/resolv.conf file changes or the traffic shaper is not functional
         """

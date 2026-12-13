@@ -63,7 +63,7 @@ from padsi.run import (
     zone_vm_setup,
 )
 from padsi.simple_comm import Message, MessageType, Server
-from padsi.system import NetworkInputManager, vm_files_analyse
+from padsi.system import NetworkInputManager, SingleFlight, vm_files_analyse
 
 _debug=False
 _padsi_install_dir=os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -88,6 +88,8 @@ class UserServer(Server):
 
         self._real_uid:int|None=None
         self._real_gid:int|None=None
+
+        self._sf=SingleFlight()
 
     def pre_client_spawn(self):
         """Function called before spawning the process, assuming the identify of the user for which a
@@ -559,9 +561,10 @@ class UserServer(Server):
         t_shappers:dict={}
         for tsp in self._traffic_shapers.values():
             try:
+                functionnal=await self._sf.do(tsp.name, tsp.is_functionnal)
                 t_shappers[tsp.name]={
                     "type": tsp.ts_type,
-                    "functionnal": tsp.functionnal
+                    "functionnal": functionnal
                 }
             except Exception as e: # noqa: BLE001
                 syslog.syslog(syslog.LOG_ERR, f"Could not get information about traffic shaper '{tsp.name}': {e}")
