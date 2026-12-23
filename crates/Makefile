@@ -7,6 +7,7 @@ build:
 	make -C vm-agent
 	make -C wayland-proxy
 	make -C web-infra
+	make -C dbus-router
 
 audit:
 	-make -C data-access-guard audit
@@ -31,3 +32,4 @@ clean:
 	make -C vm-agent clean
 	make -C wayland-proxy clean
 	make -C web-infra clean
+	make -C dbus-router clean

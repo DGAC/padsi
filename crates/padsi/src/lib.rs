@@ -25,3 +25,5 @@ pub mod notifications;
 pub mod pki;
 pub mod time;
 pub mod trace;
+#[cfg(target_os = "linux")]
+pub mod unix_socket;

@@ -1,0 +1,31 @@
+[package]
+name = "dbus-router"
+version = "0.1.0"
+edition = "2024"
+description = "D-Bus message router for PADSI zones"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "dbus-router"
+path = "src/router/main.rs"
+
+[[bin]]
+name = "dbus-analyser"
+path = "src/analyser/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+nix = { version = "0.32.0", features = ["socket", "uio", "fs"] }
+futures = "0.3"
+libc = "0.2"
+hex = "0.4"
+padsi = { path = "../padsi" }
+zbus = { version = "6", default-features = false }
+serde = "1.0.229"
+tempfile = "3.27.0"
+regex = "1.13.1"
+
+[dependencies.indexmap]
+version = "=2.2.6"

@@ -39,6 +39,7 @@ class ZoneOptionType(str, enum.Enum):
     PKCS11 = "PKCS11"  # allow the usage of smartcards
     GPG_CARD = "GPG-CARD" # allow the usage of GPG cards
     PKI = "PKI"  # trusted CA certificates
+    SCREEN_SAVER = "SCREEN-SAVER"  # allow screen saver/lock
     SCREEN_SHARE = "SCREEN-SHARE"  # allow screen sharing
     WEB_REDIRECTION = "WEB-REDIRECTION"  # allow web sites to be opened in the web browser of a zone where the URL is accessible
     X11 = "X11"  # zone allows X11 applications
@@ -62,6 +63,7 @@ class ZoneOption:
                 case (
                     ZoneOptionType.X11
                     | ZoneOptionType.NET_LOG_ONLY
+                    | ZoneOptionType.SCREEN_SAVER
                     | ZoneOptionType.SCREEN_SHARE
                     | ZoneOptionType.DESKTOP_NOTIFICATIONS
                     | ZoneOptionType.MASS_STORAGE

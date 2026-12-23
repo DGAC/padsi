@@ -133,13 +133,17 @@ class ZoneDBusRouter:
         api=nsbubble.BubbleAPI(self._run_dir)
         api.wait_for_bubble_ready(2000)
 
-        args=["/host/dbus-router", "--logfile", "/var/log/dbus-router.log",
-              "/bubble/run/dbus-host.socket", "/bubble/run/dbus-zone.socket", os.path.join("/bubble/run/router", socket_path_fname)]
+        args=["/host/dbus-router", "/bubble/run/dbus-host.socket", "/bubble/run/dbus-zone.socket", os.path.join("/bubble/run/router", socket_path_fname)]
         for option in self._options:
-            if option.enabled and option.option_type==config.ZoneOptionType.SCREEN_SHARE:
-                args+=["--screenshare"]
-            elif option.enabled and option.option_type==config.ZoneOptionType.DESKTOP_NOTIFICATIONS:
-                args+=["--notifications"]
+            if option.enabled:
+               match option.option_type:
+                    case config.ZoneOptionType.DESKTOP_NOTIFICATIONS:
+                       args+=["--notifications"]
+                    case config.ZoneOptionType.SCREEN_SAVER:
+                        args+=["--screensaver"]
+                    case config.ZoneOptionType.SCREEN_SHARE:
+                        args+=["--screenshare"]
+
         ppath=os.environ.get("PYTHONPATH")
         extra_env=None if ppath is None else {
             "PYTHONPATH": ppath

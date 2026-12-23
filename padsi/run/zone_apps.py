@@ -472,6 +472,7 @@ class ZoneApps(ZoneFoundations):
 
         router_enabled=False
         options:list[config.ZoneOption]=[
+            self.zone_conf.get_option(config.ZoneOptionType.SCREEN_SAVER),
             self.zone_conf.get_option(config.ZoneOptionType.SCREEN_SHARE),
             self.zone_conf.get_option(config.ZoneOptionType.DESKTOP_NOTIFICATIONS)
         ]

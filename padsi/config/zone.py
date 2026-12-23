@@ -33,8 +33,8 @@ from .options import (
     FIDO2Option,
     PKCS11Option,
     PKIOption,
-    StrSetOption,
     StringOption,
+    StrSetOption,
     StrStrDictOption,
     WebRedirectionOption,
     ZoneOption,
@@ -314,6 +314,7 @@ class Zone:
         _default = {
             ZoneOptionType.X11: BoolOption(ZoneOptionType.X11, False),
             ZoneOptionType.NET_LOG_ONLY: BoolOption(ZoneOptionType.NET_LOG_ONLY, False),
+            ZoneOptionType.SCREEN_SAVER: BoolOption(ZoneOptionType.SCREEN_SAVER, False),
             ZoneOptionType.SCREEN_SHARE: BoolOption(ZoneOptionType.SCREEN_SHARE, False),
             ZoneOptionType.DESKTOP_NOTIFICATIONS: BoolOption(ZoneOptionType.DESKTOP_NOTIFICATIONS, False),
             ZoneOptionType.MASS_STORAGE: BoolOption(ZoneOptionType.MASS_STORAGE, False),

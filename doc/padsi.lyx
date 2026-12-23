@@ -3811,8 +3811,8 @@ name "D-Bus router"
 \begin_layout Standard
 For better isolation,
  each zone has its own D-Bus bus and no access to the system D-Bus,
- which means application can't access features provided by the real D-Bus session bus such as screen sharing or deaktop notifications.
- A zone can nonetheless have some options if thoses features are required,
+ which means application can't access features provided by the real D-Bus session bus such as screen sharing or desktop notifications.
+ A zone can nonetheless have some options if those features are required,
  and in this case,
  a 
 \begin_inset Quotes eld
@@ -10863,7 +10863,7 @@ on-demand
 \family default
 :
  if true,
- programs in the zone will be able to display notifications in the user's desktop.
+ programs in the zone will be able to display notifications in the user's desktop;
 \end_layout
 
 \begin_layout Itemize
@@ -11182,6 +11182,17 @@ literal "false"
 
  features (gradually replaced by PipeWire,
  should only be granted if some non compatible applications need it);
+\end_layout
+
+\begin_layout Itemize
+
+\family typewriter
+"SCREEN-SAVER"
+\family default
+:
+ if true,
+ allow access to inhibit the screen saver (like when watching videos) or lock the screen;
+ 
 \end_layout
 
 \begin_layout Itemize
