@@ -42,7 +42,7 @@ impl SocketBufferReader {
     ///
     pub async fn read<T:SocketMessage>(&mut self) -> Result<T> {
         if self.rx_channel.is_none() {
-            return Err(anyhow!("not yet running"))
+            return Err(anyhow!("SocketBuffer::run() not yet called"))
         }
         {
             // if there is a message available, get it
@@ -57,7 +57,9 @@ impl SocketBufferReader {
                     let mut core_guard=self.inner.lock().await;
                     core_guard.add_to_buffer(msg);
                     match core_guard.take_message::<T>()? {
-                        Some(msg) => return Ok(msg),
+                        Some(msg) => {
+                            return Ok(msg)
+                        }
                         None => {
                             trace!("Got data but no message")
                         }
@@ -81,7 +83,7 @@ impl SocketBufferWriter {
     ///
     pub async fn write<T:SocketMessage>(&self, msg:T) -> Result<()> {
         if self.tx_channel.is_none() {
-            return Err(anyhow!("not yet running"))
+            return Err(anyhow!("SocketBuffer::run() not yet called"))
         }
         let (data, fds)=msg.to_raw()?;
         let raw=RawMessage{

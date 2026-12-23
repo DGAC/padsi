@@ -74,6 +74,9 @@ impl InnerBuffer {
     }
 
     pub fn take_message<T:SocketMessage>(&mut self) -> Result<Option<T>> {
+        if self.len==0 {
+            return Ok(None)
+        }
         match T::from_raw(&self.buf[..self.len]) {
             Ok(ores) => {
                 match ores {

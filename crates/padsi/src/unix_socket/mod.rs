@@ -28,6 +28,6 @@ mod lowlevel;
 mod message;
 
 pub use message::SocketMessage;
-pub use lowlevel::ConnectionClosed;
+pub use lowlevel::{bytes_to_string, ConnectionClosed};
 pub use message::LineMessage;
 pub use buffer::{SocketBuffer, SocketBufferReader, SocketBufferWriter};

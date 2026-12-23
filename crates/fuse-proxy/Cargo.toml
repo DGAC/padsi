@@ -1,0 +1,20 @@
+[package]
+name = "fuse-proxy"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "fuse-proxy"
+path = "src/bin/fuse-proxy.rs"
+
+[[bin]]
+name = "fuse-shim"
+path = "src/bin/fuse-shim.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+padsi = { path = "../padsi" }
+nix = { version = "0.29", features = ["socket", "uio", "fs"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["full"] }

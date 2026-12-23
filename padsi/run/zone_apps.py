@@ -95,16 +95,19 @@ class ZoneApps(ZoneFoundations):
 
         self._with_x11:bool|None=None # changed when forced
 
+        self._fuse_socket:str|None=None
+        if self.zone_conf.get_option(config.ZoneOptionType.FUSE).enabled:
+            self._fuse_socket=os.path.join(self.run_dir, "padsi-fuse.sock")
+
         self._prepare_components()
 
     def _prepare_components(self):
-        with_fuse=self.zone_conf.get_option(config.ZoneOptionType.FUSE).enabled
-        if with_fuse:
+        if self._fuse_socket is not None:
             user_def=pwd.getpwuid(self.uid)
             bhome_dir=os.path.join("/home", f"{user_def.pw_name}")
-            comp=fuse.Fuse(os.path.join(self.run_dir, "padsi-fuse.sock"), self._logs_dir)
-            comp.declare_bubble_mounted_dir(bhome_dir, self.home_dir)
-            comp.declare_bubble_mounted_dir("/bubble/run", self.run_dir)
+            comp=fuse.Fuse(self._fuse_socket, self._logs_dir)
+            comp.declare_path_map(bhome_dir, self.home_dir)
+            comp.declare_path_map("/bubble/run", self.run_dir)
             self.add_component(comp)
 
     @property
@@ -145,6 +148,18 @@ class ZoneApps(ZoneFoundations):
         syslog.syslog(syslog.LOG_DEBUG, f"{self.syslog_prefix}: starting DBUS")
         if self.api is None:
             raise ZoneAppsException("DBus start: zone has not yet been started")
+
+        if self._fuse_socket is not None:
+            # wait for the FUSE proxy to be listening
+            counter=0
+            while True:
+                if os.path.exists(self._fuse_socket):
+                    break
+                counter+=1
+                time.sleep(0.1)
+                if counter==20:
+                    syslog.syslog(syslog.LOG_DEBUG, f"FUSE proxy socket '{self._fuse_socket}' not found, XDG documents portal will not work properly")
+                    break
 
         # (re)create XDG desktop directories
         self.api.start_process(["xdg-user-dirs-update", "--force"], ignore_status=True)

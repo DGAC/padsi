@@ -52,13 +52,8 @@ pub async fn read_raw_messages(stream: Arc<UnixStream>, tx: mpsc::Sender<RawMess
     let stream=stream.as_ref();
     loop {
         match read_one(stream, &trace_context).await {
-            Ok(msg) => {
-                println!("read_one() -> {}", format_bytes(&msg.bytes));
-                tx.send(msg).await?
-            }
-            Err(err) => {
-                return Err(err)
-            }
+            Ok(msg) => tx.send(msg).await?,
+            Err(err) => return Err(err)
         }
     }
 }
@@ -97,7 +92,7 @@ pub async fn read_one(stream: &UnixStream, trace_context:&str) -> Result<RawMess
 
         match read {
             Ok((nbytes, fds_received)) => {
-                debug!(context = trace_context, data=format_bytes(&chunk[..nbytes]), "socket-data-received");
+                debug!(context = trace_context, data=bytes_to_string(&chunk[..nbytes]), "socket-data-received");
                 return Ok(RawMessage { bytes: chunk[..nbytes].into(), fds: fds_received });
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -110,7 +105,7 @@ pub async fn read_one(stream: &UnixStream, trace_context:&str) -> Result<RawMess
 }
 
 
-/// Continously and asynchronously senf bytes and any passed File Descriptors to the socket
+/// Continously and asynchronously send bytes and any passed File Descriptors to the socket
 /// received from the specified channel
 pub async fn write_raw_messages(stream: Arc<UnixStream>, mut rx: mpsc::Receiver<RawMessage>, trace_context:String) -> Result<()> {
     let stream=stream.as_ref();
@@ -122,7 +117,7 @@ pub async fn write_raw_messages(stream: Arc<UnixStream>, mut rx: mpsc::Receiver<
     }
 }
 
-/// Asynchronously read bytes and any passed File Descriptors from the socket
+/// Asynchronously write bytes and any passed File Descriptors to the socket
 pub async fn write_one(stream: &UnixStream, msg: &RawMessage, trace_context:&str) -> Result<()> {
     loop {
         let result = stream.async_io(Interest::WRITABLE, || {
@@ -142,7 +137,7 @@ pub async fn write_one(stream: &UnixStream, msg: &RawMessage, trace_context:&str
 
         match result {
             Ok(sent) if sent == msg.bytes.len() => {
-                trace!(context=trace_context, data=format_bytes(&msg.bytes[..]), fd=?msg.fds, "socket-sent");
+                trace!(context=trace_context, data=bytes_to_string(&msg.bytes[..]), fd=?msg.fds, "socket-sent");
                 return Ok(())
             }
             Ok(sent) => bail!("Partial write: {sent}/{}", msg.bytes.len()),
@@ -155,7 +150,7 @@ pub async fn write_one(stream: &UnixStream, msg: &RawMessage, trace_context:&str
     }
 }
 
-pub fn format_bytes(data: &[u8]) -> String {
+pub fn bytes_to_string(data: &[u8]) -> String {
     data.iter()
         .map(|&b| {
             if b.is_ascii_graphic() || b == b' ' {

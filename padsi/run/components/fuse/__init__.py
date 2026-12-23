@@ -50,7 +50,7 @@ class Fuse(Component):
         self._proc:subprocess.Popen|None=None
         self._pid:int|None=None # PID of the mount-server.py
 
-    def declare_bubble_mounted_dir(self, bubble_dir:str, host_dir:str):
+    def declare_path_map(self, bubble_dir:str, host_dir:str):
         """Declare a directory in the bubble to be a directory mounted in the host, and
         in which sub directories can be mounted using FUSE.
         """
@@ -64,17 +64,19 @@ class Fuse(Component):
         script_dir=os.path.realpath(os.path.dirname(__file__))
 
         return {
-            nsbubble.MountPoint(os.path.join(script_dir, "fusermount-proxy.py"), "/usr/bin/fusermount"),
-            nsbubble.MountPoint(os.path.join(script_dir, "umount-proxy.py"), "/usr/bin/umount")
+            nsbubble.MountPoint(os.path.join(script_dir, "fuse-shim"), "/usr/bin/fusermount3"),
+            nsbubble.MountPoint(os.path.join(script_dir, "fuse-shim"), "/usr/bin/umount")
         }
 
     def start(self, api:nsbubble.BubbleAPI):
         if self._pid is None:
-            script_dir=os.path.dirname(__file__)
-            args=[os.path.join(script_dir, "mount-server.py"), self._socket_path]+self._dirs_list
+            script_dir=os.path.realpath(os.path.dirname(__file__))
+            args=[os.path.join(script_dir, "fuse-proxy"), self._socket_path]+self._dirs_list
             if _debug:
-                syslog.syslog(syslog.LOG_DEBUG, f"Running mount-server: {args=}")
-            self._proc=subprocess.Popen(args)
+                syslog.syslog(syslog.LOG_DEBUG, f"Running fuse-proxy: {args=}, logs_dir={self._logs_dir}")
+            cenv=os.environ.copy()
+            cenv["LOG_DIR"]=self._logs_dir
+            self._proc=subprocess.Popen(args, env=cenv)
             self._pid=self._proc.pid
 
     def stop(self, api:nsbubble.BubbleAPI):

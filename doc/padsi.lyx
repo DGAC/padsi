@@ -3088,7 +3088,25 @@ name "FUSE"
 
 \begin_layout Standard
 If allowed by the zone configuration,
- normal users are allowed to mount filesystems using the FUSE technology (this is used by XDG portals or applications like Borg backup).
+ normal users are allowed to mount filesystems using the FUSE technology (this is used by XDG portals
+\begin_inset Foot
+status open
+
+\begin_layout Plain Layout
+The 
+\family typewriter
+xdg-document-portal
+\family default
+ mount files in 
+\family typewriter
+$XDG_RUNTIME_DIR/doc
+\family default
+ using FUSE
+\end_layout
+
+\end_inset
+
+ or applications like Borg backup).
 \end_layout
 
 \begin_layout Standard
@@ -3139,17 +3157,15 @@ umount
 \end_layout
 
 \begin_layout Itemize
-PADSI sets up a 
-\begin_inset Quotes eld
-\end_inset
-
-mount-server
-\begin_inset Quotes erd
-\end_inset
-
- (per-zone and run as the user) in charge of executing the privileged 
+PADSI sets up a FUSE proxy (per-zone,
+ running as the user) in charge of executing the privileged 
 \family typewriter
 fusermount
+\family default
+,
+ 
+\family typewriter
+fusermount3
 \family default
  and 
 \family typewriter
@@ -3157,7 +3173,7 @@ umount
 \family default
  programs (actual privileges are thus handled by the Linux OS's configuration) which listens on a Unix socket
 \begin_inset Foot
-status open
+status collapsed
 
 \begin_layout Plain Layout
 Using a Unix socket is required to pass file descriptors between the FUSE clients and the actual 
@@ -3169,7 +3185,11 @@ fusermount
 
 \end_inset
 
-;
+ (in 
+\family typewriter
+$XDG_RUNTIME_DIR/padsi-fuse.sock
+\family default
+);
 \end_layout
 
 \begin_layout Itemize
@@ -3177,6 +3197,12 @@ the
 \family typewriter
 /usr/bin/fusermount
 \family default
+,
+ 
+\family typewriter
+/usr/bin/fusermount
+\family default
+3,
  and 
 \family typewriter
 /usr/bin/umount
@@ -3193,24 +3219,17 @@ masked
 \family typewriter
 fusermount
 \family default
+,
+ 
+\family typewriter
+fusermount
+\family default
+3,
  and 
 \family typewriter
 umount
 \family default
- proxies to relay calls to the 
-\begin_inset Quotes eld
-\end_inset
-
-mount-server
-\begin_inset Quotes erd
-\end_inset
-
- process,
- via the 
-\family typewriter
-/bubble/run/padsi-fuse.sock
-\family default
- Unix socket;
+ shims to relay calls to the FUSE proxy process;
 \end_layout
 
 \begin_layout Itemize

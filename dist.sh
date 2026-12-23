@@ -85,7 +85,7 @@ function create_main_package() {
 
     mkdir -p "$installdir/padsi"
     mkdir -p "$installdir/nsbubble"
-    rsync -avd --exclude=__pycache__ --exclude dbus-router --exclude mutter-appid --exclude netlink-shim --exclude *.pkp \
+    rsync -avd --exclude=__pycache__ --exclude "*.md" --exclude mutter-appid --exclude netlink-shim \
           --exclude user-service --exclude monitor-desktop-entries \
           "$srcdir/padsi/"* "$installdir/padsi/" > /dev/null
     ln -s "../share/padsi/padsi/cli/padsi-cli-host" "$bindir/padsi-cli"
@@ -111,6 +111,11 @@ function create_main_package() {
     rm "$install_compdir/wayland_proxy/crate"
     cp "$srcdir/crates/wayland-proxy/target/release/wayland-proxy" "$install_compdir/wayland_proxy"
 
+    rm "$install_compdir/fuse/crate"
+    for file in fuse-proxy fuse-shim; do
+        cp "$srcdir/crates/fuse-proxy/target/release/$file" "$install_compdir/fuse/$file"
+    done
+
     # mutter's preloader
     cp "$srcdir/padsi/run/mutter-appid/mutter-appid.so" "$pbindir"
     mkdir -p "$tmpdir/etc/systemd/user/org.gnome.Shell@wayland.service.d"
@@ -132,11 +137,8 @@ function create_main_package() {
     cp "$zipfile" "$extdir/padsi@dgac.shell-extension.zip"
 
     # DBus router
-    prog_bin="$srcdir/padsi/run/dbus-router/dbus-router"
+    prog_bin="$srcdir/crates/dbus-router/target/release/dbus-router"
     cp "$prog_bin" "$pbindir/dbus-router"
-    lib_dir="$srcdir/padsi/run/dbus-router/dbus_min"
-    mkdir -p "$installdir/dbus_min"
-    cp "$lib_dir"/*.py "$installdir/dbus_min/"
 
     # helpers
     mkdir -p "$installdir/helpers"
