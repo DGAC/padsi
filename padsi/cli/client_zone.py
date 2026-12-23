@@ -28,7 +28,7 @@ from padsi.cli.client import BaseClient, VMStatus
 
 
 class Client(BaseClient):
-    """Object to interact with a PADSI user service"""
+    """Object to interact with a PADSI zone service"""
     def __init__(self, uid:int|None=None):
         super().__init__("/bubble/run/padsi-zserv.sock")
 
@@ -40,9 +40,9 @@ class Client(BaseClient):
         """Get the list of VMs which can be run in the zone"""
         return self.get("/vms")
 
-    def vm_discard(self, vm_id:str, vm_version:str, force:bool=False):
+    def vm_delete(self, vm_id:str, vm_version:str, force:bool=False):
         data={
-            "action": "discard",
+            "action": "delete",
             "vm-id": vm_id,
             "vm-version": vm_version,
             "force": force
@@ -56,6 +56,18 @@ class Client(BaseClient):
             "action": "keep",
             "vm-id": vm_id,
             "vm-version": vm_version,
+            "message": message
+        }
+        return self.put("/vm", data) # pyright: ignore
+
+    def vm_clone(self, vm_id:str, vm_version:str, vm_clone_version:str, message:str|None) -> list[str]:
+        """Clone a VM version
+        """
+        data={
+            "action": "clone",
+            "vm-id": vm_id,
+            "vm-version": vm_version,
+            "vm-clone-version": vm_clone_version,
             "message": message
         }
         return self.put("/vm", data) # pyright: ignore

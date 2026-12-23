@@ -227,8 +227,7 @@ class PadsiZoneService:
 
 
     async def _api_vm_modify(self, request: web.Request):
-        """Publish a staged VM version or merge a VM version with its backing VM version
-        User must be allowed to either install of update the VM
+        """Forward the request to the PADSI user service
         """
         try:
             self._check_request_from_user(request)

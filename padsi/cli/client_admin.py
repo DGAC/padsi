@@ -153,21 +153,12 @@ class ClientAdmin(BaseClient):
         }
         return self.post("/vm", data)
 
-    def vm_discard(self, vm_id:str, vm_version:str, zone_name:str, force:bool=False) -> list[str]:
-        """Discard a VM version (remove all the files associated to a VM version)
-        Returns the VM versions which have been discarded
-        Notes:
-          - if staged is True:
-            - version_type must be BASE
-            - version_number must not be specified
-            - the user must be allowed to install or update the specified VM
-          - if staged is False:
-            - if version_type is BASE, the user must be allowed to install or update the specified VM
-            - the version_number must be specified
-            - if the VM version is used by another VM version, then an exception is raised
+    def vm_delete(self, vm_id:str, vm_version:str, zone_name:str, force:bool=False) -> list[str]:
+        """Delete a VM version (remove all the files associated to a VM version)
+        Returns the VM versions which have been deleted
         """
         data={
-            "action": "discard",
+            "action": "delete",
             "vm-id": vm_id,
             "zone": zone_name,
             "vm-version": vm_version,
@@ -176,13 +167,26 @@ class ClientAdmin(BaseClient):
         return self.delete("/vm", data) # pyright: ignore
 
     def vm_keep(self, vm_id:str, vm_version:str, zone_name:str, message:str|None) -> list[str]:
-        """Keep a discarded VM version
+        """Keep a (discarded) VM version
         """
         data={
             "action": "keep",
             "vm-id": vm_id,
             "zone": zone_name,
             "vm-version": vm_version,
+            "message": message
+        }
+        return self.put("/vm", data) # pyright: ignore
+
+    def vm_clone(self, vm_id:str, vm_version:str, vm_clone_version:str, zone_name:str, message:str|None) -> list[str]:
+        """Clone a VM version
+        """
+        data={
+            "action": "clone",
+            "vm-id": vm_id,
+            "zone": zone_name,
+            "vm-version": vm_version,
+            "vm-clone-version": vm_clone_version,
             "message": message
         }
         return self.put("/vm", data) # pyright: ignore

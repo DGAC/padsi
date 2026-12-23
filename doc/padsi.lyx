@@ -5737,6 +5737,13 @@ support domains
 
 \begin_layout Subsubsection
 About VM versions
+\begin_inset CommandInset label
+LatexCommand label
+name "vm-versions"
+
+\end_inset
+
+
 \end_layout
 
 \begin_layout Standard
@@ -8588,13 +8595,24 @@ Managing virtual machines
 \end_layout
 
 \begin_layout Standard
-The following commands are supported:
+The following commands are supported (refer to section 
+\begin_inset CommandInset ref
+LatexCommand ref
+reference "vm-versions"
+plural "false"
+caps "false"
+noprefix "false"
+nolink "false"
+
+\end_inset
+
+ for a reminder of what a VM version is):
 \end_layout
 
 \begin_layout Itemize
 
 \family typewriter
-vms
+vm-list
 \family default
 :
  to list all the declared virtual machines,
@@ -8617,10 +8635,10 @@ vm-load
 \begin_layout Itemize
 
 \family typewriter
-vm-discard
+vm-delete
 \family default
 :
- to delete a specific version of a VM;
+ to delete a specific version of a VM (remove all its associated files);
 \end_layout
 
 \begin_layout Itemize
@@ -8630,6 +8648,15 @@ vm-clean
 \family default
 :
  to remove unused and obsolete VM versions;
+\end_layout
+
+\begin_layout Itemize
+
+\family typewriter
+vm-keep
+\family default
+:
+ to keep a VM version which is marked as discarded and would be deleted at some point;
 \end_layout
 
 \begin_layout Itemize

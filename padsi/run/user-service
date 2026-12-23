@@ -457,8 +457,12 @@ class PadsiUserService:
         Raise an exception if something went wrong"""
         request = Message(MessageType.REQUEST, data)
         syslog.syslog(syslog.LOG_INFO, f"_call_system_service({data})")
-        reply = await self._client.call_server(request)
-        return None if reply is None else reply.data
+        try:
+            reply = await self._client.call_server(request)
+            syslog.syslog(syslog.LOG_INFO, f"_call_system_service({data}) returns: {None if reply is None else reply.data}")
+            return None if reply is None else reply.data
+        except Exception as e: # noqa: BLE001
+            syslog.syslog(syslog.LOG_INFO, f"_call_system_service({data}) raised an exception: {e}")
 
     @property
     def socket_file(self) -> str:
@@ -572,7 +576,7 @@ class PadsiUserService:
                 # VM version's files to still be present)
                 for vmv in vmversion_to_discard:
                     try:
-                        vmv.discard_files()
+                        vmv.delete_files()
                     except Exception as e: # noqa: BLE001
                         syslog.syslog(syslog.LOG_WARNING, f"Could not discard VMVersion {vmv}: {e}")
             except asyncio.CancelledError:
@@ -1351,7 +1355,7 @@ class PadsiUserService:
                 # get rid of that VM version
                 if _debug:
                     syslog.syslog(syslog.LOG_DEBUG, f"Getting rid of snapshot {vm_version}")
-                await vm_proxy.vm_discard(self._gconf, self._call_system_service, self._uid, vm_id, zone_name, str(vm_version), False)
+                await vm_proxy.vm_delete(self._gconf, self._call_system_service, self._uid, vm_id, zone_name, str(vm_version), False)
                 vm_files = await loop.run_in_executor(None, run.VMFiles, vm_conf.directory, self._uid, self._gid)
                 vm_version=None
 
@@ -1400,7 +1404,7 @@ class PadsiUserService:
                         # get rid of that VM version
                         if _debug:
                             syslog.syslog(syslog.LOG_DEBUG, f"Getting rid of snapshot {vm_version}")
-                        await vm_proxy.vm_discard(self._gconf, self._call_system_service, self._uid, vm_id, zone_name, str(user_vmversion), False)
+                        await vm_proxy.vm_delete(self._gconf, self._call_system_service, self._uid, vm_id, zone_name, str(user_vmversion), False)
                     user_vmversion = await loop.run_in_executor(
                         None,
                         vm_files.create_user_version,
@@ -1752,9 +1756,6 @@ class PadsiUserService:
             await self._mark_task_finished(task)
 
     async def _api_vm_modify(self, request: web.Request):
-        """Publish a staged VM version or merge a VM version with its backing VM version
-        User must be allowed to either install of update the VM
-        """
         # analyse arguments
         try:
             data = await request.json()
@@ -1806,12 +1807,20 @@ class PadsiUserService:
 
             case "keep":
                 try:
-                    (userid, vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
-                    if vtype is None:
-                        raise UserServiceException("Could not determine VM version type")
+                    (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
                     if userid is None:
                         userid = self._uid
                     res= await vm_proxy.vm_keep(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, message)
+                    return json_response(res)
+                except Exception as e: # noqa: BLE001
+                    return web.Response(text=str(e), status=400)
+
+            case "clone":
+                try:
+                    (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                    if userid is None:
+                        userid = self._uid
+                    res= await vm_proxy.vm_clone(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, data.get("vm-clone-version"), message)
                     return json_response(res)
                 except Exception as e: # noqa: BLE001
                     return web.Response(text=str(e), status=400)
@@ -1843,14 +1852,14 @@ class PadsiUserService:
                 except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not clean VM: ({e})", status=400)
 
-            case "discard":
+            case "delete":
                 try:
                     force = data.get("force", False)
                     vm_version=data.get("vm-version")
                     (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
                     if userid is None:
                         userid = self._uid
-                    res= await vm_proxy.vm_discard(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, force)
+                    res= await vm_proxy.vm_delete(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, force)
                     return json_response(res)
                 except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not discard VM version ({e})", status=400)

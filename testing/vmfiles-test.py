@@ -77,7 +77,7 @@ class VMVersionTest(unittest.TestCase):
         self.assertCountEqual(os.listdir(self.__class__.testdir.name), [f"base.{v}.infos"])
 
         # test files discard and creation
-        vmversion.discard_files()
+        vmversion.delete_files()
         self.assertCountEqual(os.listdir(self.__class__.testdir.name), [])
         vmversion.initialize_files(1)
         self.assertTrue(vmversion.is_complete)
@@ -165,7 +165,7 @@ class VMFilesTest(unittest.TestCase):
 
             self.assertTrue(base.is_complete)
             self.assertFalse(base.is_nonexisting)
-            base.discard_files()
+            base.delete_files()
             self.assertFalse(base.is_complete)
             self.assertTrue(base.is_nonexisting)
         finally:
@@ -185,7 +185,7 @@ class VMFilesTest(unittest.TestCase):
             staged2=vmf.stage_from_scratch(VMVersionType.BASE, 1)
             self.assertEqual(staged2.version_number, None)
             self.assertEqual(vmf.get_staged(VMVersionType.BASE), staged2)
-            staged.discard_files() # cleanup for other tests
+            staged.delete_files() # cleanup for other tests
         finally:
             if testdir is not None:
                 testdir.cleanup()
@@ -269,8 +269,8 @@ class VMFilesTest(unittest.TestCase):
             # published VM version still depends on base
             self.assertEqual(published.backing_image_file, base.image_file)
 
-            base.discard_files()
-            published.discard_files()
+            base.delete_files()
+            published.delete_files()
         finally:
             if testdir is not None:
                 testdir.cleanup()
@@ -303,8 +303,8 @@ class VMFilesTest(unittest.TestCase):
             self.assertTrue(staged.is_nonexisting)
             self.assertEqual(published.backing_image_file, base.image_file)
 
-            base.discard_files()
-            published.discard_files()
+            base.delete_files()
+            published.delete_files()
         finally:
             if testdir is not None:
                 testdir.cleanup()
@@ -459,8 +459,8 @@ class VMFilesTest(unittest.TestCase):
 
             published=vmf.publish_staged(staged)
 
-            base.discard_files()
-            published.discard_files()
+            base.delete_files()
+            published.delete_files()
 
             # actual test
             ser1=vmf.serialize()

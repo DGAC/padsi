@@ -206,9 +206,6 @@ class AdminService:
                 return web.Response(text=f"Invalid input (action '{action}')", status=400)
 
     async def _api_vm_modify(self, request: web.Request):
-        """Publish a staged VM version or merge a VM version with its backing VM version
-        User must be allowed to either install of update the VM
-        """
         # analyse arguments
         try:
             data = await request.json()
@@ -245,6 +242,14 @@ class AdminService:
                     userid = self._uid
                 res= await vm_proxy.vm_keep(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, message)
                 return json_response(res)
+
+            case "clone":
+                (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
+                if userid is None:
+                    userid = self._uid
+                res= await vm_proxy.vm_clone(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, data.get("vm-clone-version"), message)
+                return json_response(res)
+
             case _:
                 raise AdminServiceException(f"Unknown action '{action}'")
 
@@ -269,14 +274,14 @@ class AdminService:
                 except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not clean VM: ({e})", status=400)
 
-            case "discard":
+            case "delete":
                 try:
                     force = data.get("force", False)
                     vm_version=data.get("vm-version")
                     (userid, _vtype, _vnum, _staged, _nickname)=parse_vm_version(vm_version)
                     if userid is None:
                         userid = self._uid
-                    res= await vm_proxy.vm_discard(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, force)
+                    res= await vm_proxy.vm_delete(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, force)
                     return json_response(res)
                 except Exception as e: # noqa: BLE001
                     return web.Response(text=f"Could not discard VM version ({e})", status=400)

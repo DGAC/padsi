@@ -217,14 +217,14 @@ async def vm_cleanup(gconf: Configuration, sys_call: Callable, vm_id:str, zone_n
     })
 
 
-async def vm_discard(gconf: Configuration, sys_call: Callable, uid:int, vm_id:str, zone_name:str|None, vm_version: str, force: bool) -> list[str]:
-    """Discard a VM version"""
+async def vm_delete(gconf: Configuration, sys_call: Callable, uid:int, vm_id:str, zone_name:str|None, vm_version: str, force: bool) -> list[str]:
+    """Delete a VM version"""
     (_, vtype, _, _, _) = parse_vm_version(vm_version)
     if vtype is None:
         raise VMProxyException("Could not determine VM version type")
     _get_vm_conf_for_versiontype(gconf, uid, vm_id , vtype)
     return await sys_call({
-        "cmde": "vm-discard",
+        "cmde": "vm-delete",
         "zone": zone_name,
         "uid": uid,
         "vm-id": vm_id,
@@ -244,5 +244,21 @@ async def vm_keep(gconf: Configuration, sys_call: Callable, uid:int, vm_id: str,
         "uid": uid,
         "vm-id": vm_id,
         "vm-version": vm_version,
+        "message": message,
+    })
+
+async def vm_clone(gconf: Configuration, sys_call: Callable, uid:int, vm_id: str, zone_name: str|None, vm_version: str, vm_clone_version: str, message: str):
+    """Clone a VM version"""
+    (_, vtype, _, _, _) = parse_vm_version(vm_version)
+    if vtype is None:
+        raise VMProxyException("Could not determine VM version type")
+    _get_vm_conf_for_versiontype(gconf, uid, vm_id, vtype)
+    return await sys_call({
+        "cmde": "vm-clone",
+        "zone": zone_name,
+        "uid": uid,
+        "vm-id": vm_id,
+        "vm-version": vm_version,
+        "vm-clone-version": vm_clone_version,
         "message": message,
     })

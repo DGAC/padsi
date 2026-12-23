@@ -46,7 +46,7 @@ class VMFilesException(Exception):
     pass
 
 class VMFiles:
-    """Object to manage all the files associated to a specific VM (declared in the configuration)
+    """Object to manage all the files associated to a specific VM (declared in the configuration) for a specific user
 
     This object manages a directory structure below the vm_dir directory specified when the object is created, as follows:
     - files: base VM image files (zero, one or more VM versions)
@@ -322,7 +322,7 @@ class VMFiles:
         """
         vmversion=VMVersion(vtype, self.staging_directory)
         if vmversion.state in (VMState.CREATED, VMState.DISCARDED):
-            vmversion.discard_files()
+            vmversion.delete_files()
         vmversion.initialize_files(size_mb, secure_boot, dest_uid, dest_gid)
         self._all_versions_by_id[vmversion.id]=vmversion
         self._analyse()
@@ -334,7 +334,7 @@ class VMFiles:
         vmversion=VMVersion(VMVersionType.BASE, self.staging_directory)
         vmversion.staged=True
         if vmversion.state in (VMState.CREATED, VMState.DISCARDED):
-            vmversion.discard_files()
+            vmversion.delete_files()
         vmversion.import_files(hdd_file, vars_file, message)
         self._all_versions_by_id[vmversion.id]=vmversion
         self._analyse()
@@ -356,7 +356,7 @@ class VMFiles:
         if target.is_complete and target.state==VMState.STOPPED:
             raise VMFilesException("There is already a staged VM version")
         if target.state==VMState.DISCARDED:
-            target.discard_files()
+            target.delete_files()
 
         vmversion.derive(target, dest_uid, dest_gid)
         self._all_versions_by_id[target.id]=target
@@ -407,7 +407,8 @@ class VMFiles:
         return target
 
     def create_snaphot_version(self, zone_name:str, user_vmversion:VMVersion|None=None) -> VMVersion:
-        """Create a VM version which will actually be run by the user
+        """Create a VM version which will actually be run by the user, using the specifiec user VM version if specified,
+        or the last user VM version otherwise
         """
         vmversion=user_vmversion
         if vmversion is None:

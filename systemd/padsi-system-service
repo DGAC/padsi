@@ -185,10 +185,12 @@ class UserServer(Server):
                 return await self._vm_publish(request.data)
             case "vm-cleanup":
                 return await self._vm_cleanup(request.data)
-            case "vm-discard":
-                return await self._vm_discard(request.data)
+            case "vm-delete":
+                return await self._vm_delete(request.data)
             case "vm-keep":
                 return await self._vm_keep(request.data)
+            case "vm-clone":
+                return await self._vm_clone(request.data)
             case "vm-load":
                 return await self._vm_load(request.data)
             case "vm-launcher":
@@ -441,7 +443,7 @@ class UserServer(Server):
             zone_conf=self._gconf.get_zone(args["zone-name"])
             run_dir=self._gconf.get_user_run_dir(self._uid)
             vm_id=args["vm-id"]
-            vm_conf=_get_vm_conf_for_usage(self._gconf, vm_id, self._uid, [VMUsage(args["vm-usage"])])
+            vm_conf=_get_vm_conf(self._gconf, vm_id, self._uid, [VMUsage(args["vm-usage"])])
             discriminant=args["discriminant"]
             z_homedir=args["zone-home-dir"]
         except KeyError as e:
@@ -712,21 +714,23 @@ class UserServer(Server):
                 _check_privileges_on_vm_version(self._gconf, self._uid, vm_id, vmversion)
                 if vmversion.state!=VMState.RUNNING: # just in case
                     syslog.syslog(syslog.LOG_INFO, f"Discarding files of VM version '{vmversion.id}' in zone {vmversion.zone_name}")
-                    vmversion.discard_files()
+                    vmversion.delete_files()
                     res.append(vmversion.id)
         return Message(MessageType.REPLY, res)
 
-    async def _vm_get_update_version_with_checks(self, zone_name:str, uid:int|None, vm_id:str, vm_version: str, force:bool=False) -> VMVersion:
-        """Returns a list with the single VM version which has been discarded"""
-        vm_conf=_get_vm_conf_for_usage(self._gconf, vm_id, self._uid, None)
-        vm_upd_conf=self._gconf.get_vm(VMUsage.UPDATE, vm_id)
-        if vm_upd_conf is None:
-            raise SystemServiceException(f"No declared virtual machine with '{vm_id}' ID")
-        if uid is not None and uid!=self._uid and not vm_upd_conf.is_user_allowed(self._uid):
-            raise SystemServiceException(f"Permission denied for user {self._uid} on VM '{vm_id}'")
+    async def _get_vmersion_with_checks(self, zone_name:str, uid:int|None, vm_id:str, vm_version: str, force:bool=False) -> tuple[AdminVMFiles, VMVersion]:
+        vm_dir=_get_vm_conf(self._gconf, vm_id, self._uid, None).directory
+
+        if uid is not None and uid!=self._uid:
+            # performing operations for another user, check if allowed
+            vm_upd_conf=self._gconf.get_vm(VMUsage.UPDATE, vm_id)
+            if vm_upd_conf is None:
+                raise SystemServiceException(f"No declared virtual machine with '{vm_id}' ID")
+            if not vm_upd_conf.is_user_allowed(self._uid):
+                raise SystemServiceException(f"Permission denied for user {self._uid} on VM '{vm_id}'")
 
         loop=asyncio.get_event_loop()
-        avmf=await loop.run_in_executor(None, self._compute_avmf, vm_conf.directory, self._uid)
+        avmf=await loop.run_in_executor(None, self._compute_avmf, vm_dir, self._uid)
         if isinstance(avmf, Exception):
             raise avmf
 
@@ -738,7 +742,7 @@ class UserServer(Server):
                 raise SystemServiceException("No staged version for this VM")
         else:
             if vtype==VMVersionType.BASE:
-                vm_conf=_get_vm_conf_for_usage(self._gconf, vm_id, self._uid, [VMUsage.INSTALL, VMUsage.UPDATE])
+                vm_conf=_get_vm_conf(self._gconf, vm_id, self._uid, [VMUsage.INSTALL, VMUsage.UPDATE])
             else:
                 vm_conf=self._gconf.get_vm(VMUsage.RUN, vm_id)
                 if vm_conf is None:
@@ -775,9 +779,9 @@ class UserServer(Server):
             raise SystemServiceException("VM version is used by other VM versions")
 
         _check_privileges_on_vm_version(self._gconf, self._uid, vm_id, vmversion)
-        return vmversion
+        return (avmf, vmversion)
 
-    async def _vm_discard(self, args:dict) -> Message:
+    async def _vm_delete(self, args:dict) -> Message:
         """Returns a list with the single VM version which has been discarded"""
         try:
             zone_name=args["zone"]
@@ -788,10 +792,10 @@ class UserServer(Server):
         except KeyError as e:
             raise SystemServiceException(f"CODEBUG: no '{e}' key present")
 
-        vmversion=await self._vm_get_update_version_with_checks(zone_name, uid, vm_id, vm_version, force)
-        syslog.syslog(syslog.LOG_INFO, f"Discarding files of VM version '{vmversion.id}'")
+        (_, vmversion)=await self._get_vmersion_with_checks(zone_name, uid, vm_id, vm_version, force)
+        syslog.syslog(syslog.LOG_INFO, f"Deleting VM version '{vmversion.id}'")
         loop=asyncio.get_event_loop()
-        res=await loop.run_in_executor(None, vmversion.discard_files)
+        res=await loop.run_in_executor(None, vmversion.delete_files)
         if isinstance(res, Exception):
             raise res
         return Message(MessageType.REPLY, [vmversion.id])
@@ -807,12 +811,55 @@ class UserServer(Server):
         except KeyError as e:
             raise SystemServiceException(f"CODEBUG: no '{e}' key present")
 
-        vmversion=await self._vm_get_update_version_with_checks(zone_name, uid, vm_id, vm_version, force)
-        syslog.syslog(syslog.LOG_INFO, f"Discarding files of VM version '{vmversion.id}'")
+        (_, vmversion)=await self._get_vmersion_with_checks(zone_name, uid, vm_id, vm_version, force)
+        syslog.syslog(syslog.LOG_INFO, f"Keeping VM version '{vmversion.id}', {vm_version}")
         loop=asyncio.get_event_loop()
         res=await loop.run_in_executor(None, vmversion.keep)
         if isinstance(res, Exception):
             raise res
+        return Message(MessageType.REPLY, [vmversion.id])
+
+    async def _vm_clone(self, args:dict) -> Message:
+        """Returns the cloned VM version"""
+        try:
+            zone_name=args["zone"]
+            uid=self._uid if args["uid"] is None else int(args["uid"])
+            gid=pwd.getpwuid(self._uid).pw_gid
+            vm_id=args["vm-id"]
+            vm_version=args["vm-version"]
+            vm_clone_version=args["vm-clone-version"]
+            force=args.get("force", False)
+        except KeyError as e:
+            raise SystemServiceException(f"CODEBUG: no '{e}' key present")
+
+        # get VM version to clone
+        (avmf, vmversion)=await self._get_vmersion_with_checks(zone_name, uid, vm_id, vm_version, force)
+        if vmversion.version_type!=VMVersionType.SNAP:
+            raise SystemServiceException("Only snapshot VM versions can be cloned")
+
+        # prepare VM version to create
+        (_, vtype, vnum, staged, nickname)=parse_vm_version(vm_clone_version)
+        if vnum is not None:
+            raise SystemServiceException("VM version's number cannot be specified here")
+        if vtype!=VMVersionType.SNAP or (staged is not None and staged):
+            raise SystemServiceException("Only snapshot VM versions can be cloned")
+        vmf=avmf.get_vm_files(uid)
+        if vmf is None:
+            vm_conf=_get_vm_conf(self._gconf, vm_id, uid, None)
+            vmf=VMFiles(vm_conf.directory, uid, gid, analyse=False)
+            vmf.create_common_dirs()
+
+        vmversion_c=vmf.create_snaphot_version(zone_name)
+        syslog.syslog(syslog.LOG_ERR, f"vmversion_c={vmversion_c}, is_complete={vmversion_c.is_complete}")
+        vmversion_c.delete_files()
+        syslog.syslog(syslog.LOG_ERR, f"vmversion_c={vmversion_c}, del, is_complete={vmversion_c.is_complete}")
+        syslog.syslog(syslog.LOG_INFO, f"Cloning VM version '{vmversion.id}', {vm_version} to {vm_clone_version}")
+        loop=asyncio.get_event_loop()
+        res=await loop.run_in_executor(None, vmversion.copy, vmversion_c, uid, gid)
+        if isinstance(res, Exception):
+            raise res
+        if nickname is not None:
+            vmversion_c.nickname=nickname
         return Message(MessageType.REPLY, [vmversion.id])
 
     async def _vm_load(self, args:dict) -> Message:
@@ -1823,14 +1870,15 @@ def _check_privileges_on_vm_version(gconf:Configuration, uid:int, vm_id:str, vm_
     """
     match vm_version.version_type:
         case VMVersionType.BASE:
-            _get_vm_conf_for_usage(gconf, vm_id, uid, [VMUsage.UPDATE])
+            _get_vm_conf(gconf, vm_id, uid, [VMUsage.UPDATE])
         case VMVersionType.USER:
-            _get_vm_conf_for_usage(gconf, vm_id, uid, [VMUsage.RUN])
+            _get_vm_conf(gconf, vm_id, uid, [VMUsage.RUN])
         case VMVersionType.SNAP:
-            _get_vm_conf_for_usage(gconf, vm_id, uid, [VMUsage.RUN])
+            _get_vm_conf(gconf, vm_id, uid, [VMUsage.RUN])
 
-def _get_vm_conf_for_usage(gconf:Configuration, vm_id:str, uid:int, usages:list[VMUsage]|None) -> VirtualMachine:
-    """Get the VM configuration for the specified usage(s), and check is user is actually allowed that usage
+def _get_vm_conf(gconf:Configuration, vm_id:str, uid:int, usages:list[VMUsage]|None) -> VirtualMachine:
+    """Get the VM configuration for the specified usage(s) if specified (and check is user is actually allowed that usage), or the
+    for the first usage the user is allowed if no usage is specified
     """
     for usage in VMUsage if usages is None else usages:
         vm_conf=gconf.get_vm(usage, vm_id)

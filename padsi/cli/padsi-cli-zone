@@ -49,31 +49,38 @@ subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to fil
 subparser=subparsers.add_parser("vm-start", help="Run a new or existing virtual machine. If the VM is already running, it will be shown")
 subparser.set_defaults(cmde="vm-start")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to run")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="Optional: VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="Optional: VM version in the form 'snapshot.[version]' or nickname")
 
 subparser=subparsers.add_parser("vm-display", help="Display the viewer of a running virtual machine")
 subparser.set_defaults(cmde="vm-display")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to filter")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
 
-subparser=subparsers.add_parser("vm-discard", help="Discard a VM version")
-subparser.set_defaults(cmde="vm-discard")
+subparser=subparsers.add_parser("vm-delete", help="Delete a VM version (remove all the associated files)")
+subparser.set_defaults(cmde="vm-delete")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to discard")
-subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
-                       help="VM name(s)/version(s) in the form '<base|user|snapshot>.[version]' or 'staged' or a nickname")
+subparser.add_argument("vm-version", type=str, nargs=argparse.REMAINDER,
+                       help="VM version in the form '<base|user|snapshot>.[version]' or 'staged' or a nickname")
 subparser.add_argument("--force", action="store_true", help="Force the removal")
 
 subparser=subparsers.add_parser("vm-keep", help="Keep a VM version which is marked as discarded")
 subparser.set_defaults(cmde="vm-keep")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to keep")
-subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
-                       help="VM name(s)/version(s) in the form '<base|user|snapshot>.[version]' or 'staged' or a nickname")
+subparser.add_argument("vm-version", type=str, nargs=argparse.REMAINDER,
+                       help="VM version in the form '<base|user|snapshot>.[version]' or 'staged' or a nickname")
 subparser.add_argument("--message", "-m", type=str, help="VM keep associated comment")
+
+subparser=subparsers.add_parser("vm-clone", help="Make a clone of a VM version (must be stopped or marked as discarded)")
+subparser.set_defaults(cmde="vm-clone")
+subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to keep")
+subparser.add_argument("vm-version", type=str, help="VM version in the form '[<user ID>/]snapshot.[version]' or a nickname")
+subparser.add_argument("vm-clone-version", type=str, help="VM version in the form '[<user ID>/]snapshot' or a nickname")
+subparser.add_argument("--message", "-m", type=str, help="Aassociated comment")
 
 subparser=subparsers.add_parser("vm-create-launcher", help="Create a desktop entry launcher for a specific virtual machine")
 subparser.set_defaults(cmde="vm-create-launcher")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
 subparser.add_argument("--app-name", type=str, help="'Application name' for the desktop launcher")
 subparser.add_argument("--app-descr", type=str, help="'Application description' for the desktop launcher")
 subparser.add_argument("--app-icon", type=str, help="'Application icon' for the desktop launcher")
@@ -81,7 +88,7 @@ subparser.add_argument("--app-icon", type=str, help="'Application icon' for the 
 subparser=subparsers.add_parser("vm-delete-launcher", help="Delete a desktop entry launcher for a virtual machine")
 subparser.set_defaults(cmde="vm-delete-launcher")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
 
 args=vars(parser.parse_args())
 #print("PARSED ARGS: %s"%args)
@@ -117,10 +124,10 @@ try:
                 for (vmid, descr) in data.items(): # pyright: ignore
                     print(f"virtual machine '{vmid}': {descr}")
 
-        case "vm-discard":
+        case "vm-delete":
             versions:list[str]=[]
-            for vm_name in args["vm-name"]:
-                data=client.vm_discard(args["vm-id"], vm_name, force=args["force"]) # pyright: ignore
+            for vm_version in args["vm-version"]:
+                data=client.vm_delete(args["vm-id"], vm_version, force=args["force"]) # pyright: ignore
                 versions+=data # pyright: ignore
             if use_json:
                 print(f"{json.dumps(versions, indent=4)}")
@@ -133,8 +140,8 @@ try:
 
         case "vm-keep":
             uversions:list[str]=[]
-            for vm_name in args["vm-name"]:
-                data=client.vm_keep(args["vm-id"], vm_name, args.get("message"))
+            for vm_version in args["vm-version"]:
+                data=client.vm_keep(args["vm-id"], vm_version, args.get("message"))
                 uversions+=data
             if use_json:
                 print(f"{json.dumps(uversions, indent=4)}")
@@ -145,12 +152,17 @@ try:
                 else:
                     print("No VM version specified")
 
+        case "vm-clone":
+            if len(args)==0:
+                raise Exception("Invalid arguments")
+            data=client.vm_clone(args["vm-id"], args["vm-version"], args["vm-clone-version"], args.get("message"))
+
         case "vm-status":
             print_vm_status(client.get_vm_status(args["vm-id"], verbose), None,
                 verbose, use_json, _indent, restricted_view=True)
 
         case "vm-start":
-            data=client.vm_start(args["vm-id"], args.get("vm-name")) # pyright: ignore
+            data=client.vm_start(args["vm-id"], args.get("vm-version")) # pyright: ignore
             if data is not None:
                 if use_json:
                     print(f"{json.dumps(data, indent=4)}")
@@ -160,17 +172,17 @@ try:
         case "vm-display":
             if len(args)==0:
                 raise Exception("Invalid arguments")
-            client.vm_display(args["vm-id"], args.get("vm-name")) # pyright: ignore
+            client.vm_display(args["vm-id"], args.get("vm-version")) # pyright: ignore
 
         case "vm-create-launcher":
             if len(args)==0:
                 raise Exception("Invalid arguments")
-            client.vm_launcher_create(args["vm-id"], args.get("vm-name")) # pyright: ignore
+            client.vm_launcher_create(args["vm-id"], args.get("vm-version")) # pyright: ignore
 
         case "vm-delete-launcher":
             if len(args)==0:
                 raise Exception("Invalid arguments")
-            client.vm_launcher_delete(args["vm-id"], args.get("vm-name")) # pyright: ignore
+            client.vm_launcher_delete(args["vm-id"], args.get("vm-version")) # pyright: ignore
 
         case _:
             raise Exception(f"Unhandled command '{cmde}'")

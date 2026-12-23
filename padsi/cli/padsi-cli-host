@@ -140,7 +140,7 @@ subparser=subparsers.add_parser("vm-save", help="Export a virtual machine to an 
 subparser.set_defaults(cmde="vm-save")
 subparser.add_argument("--depend-at", type=str, help="Don't include dependencies files which correspond to the specified hash or VM version")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to save")
-subparser.add_argument("vm-name", type=str, help="VM name/version in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
+subparser.add_argument("vm-version", type=str, help="VM version in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
 subparser.add_argument("archive-file", type=str, help="File archive to create")
 
 subparser=subparsers.add_parser("vm-install", help="Install a virtual machine (create a new staging version)")
@@ -161,12 +161,12 @@ subparser.set_defaults(cmde="vm-publish")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to publish")
 subparser.add_argument("--message", "-m", type=str, help="Publish comment")
 
-subparser=subparsers.add_parser("vm-discard", help="Discard a VM version")
-subparser.set_defaults(cmde="vm-discard")
-subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is")
+subparser=subparsers.add_parser("vm-delete", help="Delete a VM version (remove all the associated files)")
+subparser.set_defaults(cmde="vm-delete")
+subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is (any zone for BASE or staged VM versions)")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to discard")
-subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
-                       help="VM name(s)/version(s) in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
+subparser.add_argument("vm-version", type=str, nargs=argparse.REMAINDER,
+                       help="VM version in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
 subparser.add_argument("--force", action="store_true", help="Force the removal")
 
 subparser=subparsers.add_parser("vm-clean", help="Discard all the VM versions which can safely be discarded")
@@ -176,18 +176,26 @@ subparser.add_argument("--zone", type=str, help="Zone to clean (defaults to all 
 
 subparser=subparsers.add_parser("vm-merge", help="Merge the contents of a VM version with the VM version it comes from")
 subparser.set_defaults(cmde="vm-merge")
-subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is")
+subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is (any zone for BASE or staged VM versions)")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to merge")
-subparser.add_argument("vm-name", type=str, help="VM version in the form '[<user ID>/]<base|user|snapshot>.<version>'")
+subparser.add_argument("vm-version", type=str, help="VM version in the form '[<user ID>/]<base|user|snapshot>.<version>'")
 subparser.add_argument("--message", "-m", type=str, help="Merge comment")
 
 subparser=subparsers.add_parser("vm-keep", help="Keep a VM version which is marked as discarded")
 subparser.set_defaults(cmde="vm-keep")
+subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is (any zone for BASE or staged VM versions)")
+subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to keep")
+subparser.add_argument("vm-version", type=str, nargs=argparse.REMAINDER,
+                       help="VM version in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
+subparser.add_argument("--message", "-m", type=str, help="Associated comment")
+
+subparser=subparsers.add_parser("vm-clone", help="Make a clone of a VM version (must be stopped or marked as discarded)")
+subparser.set_defaults(cmde="vm-clone")
 subparser.add_argument("zone-name", type=str, help="Zone in which the VM version is")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to keep")
-subparser.add_argument("vm-name", type=str, nargs=argparse.REMAINDER,
-                       help="VM name(s)/version(s) in the form '[<user ID>/]<base|user|snapshot>.[version]' or '[<user ID>/]staged' or a nickname")
-subparser.add_argument("--message", "-m", type=str, help="VM keep associated comment")
+subparser.add_argument("vm-version", type=str, help="VM version in the form '[<user ID>/]snapshot.[version]' or a nickname")
+subparser.add_argument("vm-clone-version", type=str, help="VM version in the form '[<user ID>/]snapshot' or a nickname")
+subparser.add_argument("--message", "-m", type=str, help="Aassociated comment")
 
 subparser=subparsers.add_parser("vm-status", help="List the status of a VM (files, ...)")
 subparser.set_defaults(cmde="vm-status")
@@ -198,19 +206,19 @@ subparser=subparsers.add_parser("vm-start", help="Run a new or existing virtual 
 subparser.set_defaults(cmde="vm-start")
 subparser.add_argument("zone-name", type=str, help="Zone in which to start the virtual machine")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to run")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="Optional: VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="Optional: VM version in the form 'snapshot.[version]' or nickname")
 
 subparser=subparsers.add_parser("vm-display", help="Display the viewer of a running virtual machine")
 subparser.set_defaults(cmde="vm-display")
 subparser.add_argument("zone-name", type=str, help="Zone in which the virtual machine is running")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine to filter")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
 
 subparser=subparsers.add_parser("vm-create-launcher", help="Create a desktop entry launcher for a specific virtual machine")
 subparser.set_defaults(cmde="vm-create-launcher")
 subparser.add_argument("zone-name", type=str, help="Zone in which the virtual machine is to run")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
 subparser.add_argument("--app-name", type=str, help="'Application name' for the desktop launcher")
 subparser.add_argument("--app-descr", type=str, help="'Application description' for the desktop launcher")
 subparser.add_argument("--app-icon", type=str, help="'Application icon' for the desktop launcher")
@@ -219,7 +227,7 @@ subparser=subparsers.add_parser("vm-delete-launcher", help="Delete a desktop ent
 subparser.set_defaults(cmde="vm-delete-launcher")
 subparser.add_argument("zone-name", type=str, help="Zone in which the virtual machine is to run")
 subparser.add_argument("vm-id", type=str, help="ID of the virtual machine")
-subparser.add_argument("vm-name", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
+subparser.add_argument("vm-version", type=str, nargs="?", default="default", help="VM version in the form 'snapshot.[version]' or nickname")
 
 
 args=vars(parser.parse_args())
@@ -1110,11 +1118,14 @@ try:
             # data is displayed from the configuration, not the PADSI service itself
             print_vms(load_config(), verbose, use_json)
 
-        case "vm-discard":
+        case "vm-delete":
             client=get_service_client(True)
             dversions:list[str]=[]
-            for vm_name in args["vm-name"]:
-                data=client.vm_discard(args["vm-id"], vm_name, args["zone-name"], force=args["force"])
+            zone_name=args["zone-name"]
+            gconf=load_config()
+            gconf.get_zone(zone_name)
+            for vm_version in args["vm-version"]:
+                data=client.vm_delete(args["vm-id"], vm_version, zone_name, force=args["force"])
                 dversions+=data
             if use_json:
                 print(f"{json.dumps(dversions, indent=4)}")
@@ -1128,8 +1139,11 @@ try:
         case "vm-keep":
             client=get_service_client(True)
             uversions:list[str]=[]
-            for vm_name in args["vm-name"]:
-                data=client.vm_keep(args["vm-id"], vm_name, args["zone-name"], args.get("message"))
+            zone_name=args["zone-name"]
+            gconf=load_config()
+            gconf.get_zone(zone_name)
+            for vm_version in args["vm-version"]:
+                data=client.vm_keep(args["vm-id"], vm_version, zone_name, args.get("message"))
                 uversions+=data
             if use_json:
                 print(f"{json.dumps(uversions, indent=4)}")
@@ -1149,9 +1163,15 @@ try:
                 for vmversion in data:
                     print(f"{vmversion}")
 
+        case "vm-clone":
+            if len(args)==0:
+                raise Exception("Invalid arguments")
+            client=get_service_client()
+            data=client.vm_clone(args["vm-id"], args["vm-version"], args["vm-clone-version"], args["zone-name"], args.get("message"))
+
         case "vm-merge":
             client=get_service_client(True)
-            data=client.vm_merge(args["vm-id"], args["vm-name"], args["zone-name"], args.get("message"))
+            data=client.vm_merge(args["vm-id"], args["vm-version"], args["zone-name"], args.get("message"))
             if use_json:
                 print(f"{json.dumps(data, indent=4)}")
             else:
@@ -1199,7 +1219,7 @@ try:
         case "vm-save":
             conf=load_config()
             client=get_service_client(True)
-            client.vm_save(conf, args["vm-id"], args["vm-name"], args["archive-file"], args.get("depend_at"))
+            client.vm_save(conf, args["vm-id"], args["vm-version"], args["archive-file"], args.get("depend_at"))
 
         case "vm-load":
             conf=load_config()
@@ -1232,11 +1252,12 @@ try:
             client=get_service_client(True)
             zone_name=args.get("zone")
             print_vm_status(client.get_vm_status(args["vm-id"], zone_name, verbose), zone_name, verbose, use_json, _indent)
+
         case "vm-start":
             if len(args)==0:
                 raise Exception("Invalid arguments")
             client=get_service_client()
-            data=client.vm_start(args["vm-id"], args["zone-name"], args.get("vm-name")) # pyright: ignore
+            data=client.vm_start(args["vm-id"], args["zone-name"], args.get("vm-version")) # pyright: ignore
             if data is not None:
                 if use_json:
                     print(f"{json.dumps(data, indent=4)}")
@@ -1247,19 +1268,19 @@ try:
             if len(args)==0:
                 raise Exception("Invalid arguments")
             client=get_service_client()
-            client.vm_display(args["vm-id"], args["zone-name"], args.get("vm-name")) # pyright: ignore
+            client.vm_display(args["vm-id"], args["zone-name"], args.get("vm-version")) # pyright: ignore
 
         case "vm-create-launcher":
             if len(args)==0:
                 raise Exception("Invalid arguments")
             client=get_service_client()
-            client.vm_launcher_create(args.get("vm-id"), args.get("zone-name"), args.get("vm-name"), args.get("app_name"), args.get("app_descr"), args.get("app_icon")) # pyright: ignore
+            client.vm_launcher_create(args.get("vm-id"), args.get("zone-name"), args.get("vm-version"), args.get("app_name"), args.get("app_descr"), args.get("app_icon")) # pyright: ignore
 
         case "vm-delete-launcher":
             if len(args)==0:
                 raise Exception("Invalid arguments")
             client=get_service_client()
-            client.vm_launcher_delete(args.get("vm-id"), args.get("zone-name"), args.get("vm-name")) # pyright: ignore
+            client.vm_launcher_delete(args.get("vm-id"), args.get("zone-name"), args.get("vm-version")) # pyright: ignore
 
 
         #

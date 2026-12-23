@@ -60,9 +60,10 @@ def _copy_reflink(src:str, dest:str) :
     raise VMException(proc.stderr)
 
 class VMVersionType(str, enum.Enum):
-    BASE="base"
-    USER="user"
-    SNAP="snap"
+    """Types of VM version"""
+    BASE="base" # common to all users
+    USER="user" # personnalized to a specific user
+    SNAP="snap" # actually run by the end user
 
 class VMState(str, enum.Enum):
     CREATED="CREATED"
@@ -72,9 +73,14 @@ class VMState(str, enum.Enum):
 
 class VMVersion:
     """Represent a VM version with 3 files:
-    - an image file (QEMU image file), named "base.[<version>.].img
-    - a vars file (UEFI variables) named "base.[<version>.].vars
-    - an infos file containing misc. information named "base.[<version>.].infos
+    - an image file (QEMU image file), named "<type>.[<version>.]img
+    - a vars file (UEFI variables) named "<typ>.[<version>.]vars
+    - an infos file containing misc. information named "<type>.[<version>.]infos
+
+    where <type> is the type of VM version (VMVersionType) and <version> is an integer number
+    representing different VM versions of the same type.
+
+    Note: the staging notion is only an attribute here which can be get and set.
     """
     def __init__(self, vtype:VMVersionType, directory:str, version:int|None=None):
         self._type=vtype
@@ -187,8 +193,8 @@ class VMVersion:
     def is_complete(self) -> bool:
         """True if all the files for this VM version are present
         """
-        for index in range(3):
-            if not os.path.isfile(self._files[index]):
+        for fname in self._files:
+            if not os.path.isfile(fname):
                 return False
         return True
 
@@ -352,7 +358,7 @@ class VMVersion:
         except Exception as e: # noqa: BLE001
             raise VMException(f"Could not change VM version nickname to '{nickname}': {e}")
 
-    def discard_files(self):
+    def delete_files(self):
         """Remove all the files, if any"""
         for fname in self._files:
             try:
@@ -377,7 +383,7 @@ class VMVersion:
         """
         if self.is_complete:
             raise VMException("VM version already exists (delete it if necessary)")
-        self.discard_files()
+        self.delete_files()
 
         try:
             os.makedirs(os.path.dirname(self.image_file), exist_ok=True)
@@ -424,7 +430,7 @@ class VMVersion:
                     db.add_event(EventType.INFORMATIONAL, message, forced_ts=ts)
                 db.set_state(VMState.STOPPED.value, "Imported external VM files")
         except Exception:
-            self.discard_files()
+            self.delete_files()
             raise
 
     def copy(self, dest:VMVersion, dest_uid:int|None=None, dest_gid:int|None=None):
@@ -438,10 +444,10 @@ class VMVersion:
         if not self.is_complete:
             raise VMException("VM version is not complete")
         if self.image_file==dest.image_file:
-            raise VMException("Destination VM version is identical to the one to derive")
+            raise VMException("Destination VM version is identical to the one to copy")
         if dest.is_complete:
             raise VMException("Destination VM version files must be discarded first")
-        dest.discard_files()
+        dest.delete_files()
 
         try:
             # try to do some COW
@@ -490,7 +496,7 @@ class VMVersion:
         If a destination user is specified, the new files will be owned by that user
         """
         self._check_manipulations_arguments(dest, dest_uid, dest_gid)
-        dest.discard_files()
+        dest.delete_files()
 
         try:
             qimage=nsbubble.QEMUImageFile(self.image_file)
@@ -516,7 +522,7 @@ class VMVersion:
         """Move the files of this VM version to another VM version
         """
         self._check_manipulations_arguments(dest, dest_uid, dest_gid)
-        dest.discard_files()
+        dest.delete_files()
 
         index=0
         try:
@@ -579,7 +585,7 @@ class VMVersion:
             self._check_manipulations_arguments(dest, dest_uid, dest_gid)
             if self.version_type==VMVersionType.BASE and dest.version_type!=VMVersionType.BASE:
                     raise VMException(f"VM version types mismatch for commit: {self.version_type.value} / {dest.version_type.value}")
-            dest.discard_files()
+            dest.delete_files()
 
             # move the VARS and INFOS files
             shutil.move(self.vars_file, dest.vars_file)
@@ -610,7 +616,7 @@ class VMVersion:
                     db.add_event(EventType.INFORMATIONAL, message, forced_ts=ts)
 
         self._backing_image_file_name=None
-        backing.discard_files() # cleanup backing version as its QEMU image file has just been move
+        backing.delete_files() # cleanup backing version as its QEMU image file has just been move
 
     def change_backing_version(self, new_backing:VMVersion):
         """Force the modification of the QEMU backing file
