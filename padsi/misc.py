@@ -256,7 +256,7 @@ class LateFunction:
         """Set or increase the delay after which the function will be called
         """
         if self._wait_until is None:
-            now=datetime.datetime.now(datetime.timezone.utc).timestamp()
+            now=datetime.datetime.now(datetime.UTC).timestamp()
             self._wait_until=now+wait_duration
             self._task=asyncio.create_task(self._wait())
             self._task.add_done_callback(self._wait_done_cb)
@@ -270,7 +270,7 @@ class LateFunction:
         self._cancelled=True
 
     async def _wait(self):
-        now=datetime.datetime.now(datetime.timezone.utc).timestamp()
+        now=datetime.datetime.now(datetime.UTC).timestamp()
         if self._wait_until is None:
             raise MiscException("CODEBUG: self._wait_until should not be None")
         while True:
@@ -279,7 +279,7 @@ class LateFunction:
                 self._cancelled=False
                 return
 
-            now=datetime.datetime.now(datetime.timezone.utc).timestamp()
+            now=datetime.datetime.now(datetime.UTC).timestamp()
             if now>self._wait_until:
                 loop=asyncio.get_event_loop()
                 self._wait_until=None

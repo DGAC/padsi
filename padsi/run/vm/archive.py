@@ -172,7 +172,7 @@ class VMArchive:
 
         vmf=VMFiles(vm_conf.directory)
         manifest:dict={
-            "saved-UTC": datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H:%M:%S"),
+            "saved-UTC": datetime.datetime.now(datetime.UTC).strftime("%Y%m%d-%H:%M:%S"),
             "vm-id": vm_conf.id,
         }
 

@@ -518,7 +518,7 @@ class Bubble:
         """Get the running duration in seconds, or None if bubble is not running
         """
         if self._state==BubbleState.RUNNING:
-            now=datetime.datetime.now(datetime.timezone.utc)
+            now=datetime.datetime.now(datetime.UTC)
             return (now-self._started_ts).seconds # pyright: ignore
         return None
 
@@ -866,7 +866,7 @@ class Bubble:
                 self.wait_for_init_started()
                 self.activate_tap_network()
             self._state=BubbleState.RUNNING
-            self._started_ts=datetime.datetime.now(datetime.timezone.utc)
+            self._started_ts=datetime.datetime.now(datetime.UTC)
         except Exception:
             self.destroy()
             raise
