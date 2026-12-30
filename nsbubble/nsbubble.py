@@ -625,7 +625,10 @@ class Bubble:
         # mount directories
         # the bound_dirs variable is the list dirs which are RO bound from the host (excluding /dev, /run and /sys) for
         # which there might be conflicts with features's mount points if directly --ro-bind
-        bound_dirs=["/etc/fonts", "/etc/xdg", "/etc/alternatives", "/etc/ssl", "/usr"]
+        bound_dirs:list[str]=[]
+        for dir in ["/etc/fonts", "/etc/xdg", "/etc/alternatives", "/etc/ssl", "/etc/texmf", "/usr"]:
+            if os.path.isdir(dir):
+                bound_dirs.append(dir)
         if self._overlay_tmpdir is None:
             raise BubbleException("CODEBUG: _start_bubble() called after destroy()")
         self._mp_set=MountPointSet.from_specifications(self._features.mounts, bound_dirs, self._run_dir)
