@@ -49,24 +49,23 @@ async fn main() -> anyhow::Result<()> {
     )))?;
 
     // set up logging
-    println!("Setting up logging");
     let mut log_dir = String::from("/var/log");
     if let Ok(v) = env::var("LOG_DIR") {
         log_dir = String::from(v)
     }
-    println!("Logging to directory '{}'", log_dir);
+
     let trace_conf = TraceConfig::new(&log_dir, "usb-monitor").with_stdout_output(false);
     let _t = tracing_setup_json(&trace_conf).expect("Failed to initialize logging");
     LogTracer::init()?; // Bridge log crate to tracing
 
     match aya_log::EbpfLogger::init(&mut ebpf) {
         Err(e) => {
-            // This can happen if you remove all log statements from your eBPF program.
             warn!("failed to initialize eBPF logger: {e}");
         }
         Ok(logger) => {
-            let mut logger =
-                tokio::io::unix::AsyncFd::with_interest(logger, tokio::io::Interest::READABLE)?;
+            let mut logger = unsafe {
+                tokio::io::unix::AsyncFd::register_with_interest(logger, tokio::io::Interest::READABLE)?
+            };
             tokio::task::spawn(async move {
                 loop {
                     let mut guard = logger.readable_mut().await.unwrap();

@@ -5,6 +5,12 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.100"
-nix = { version = "0.30.1", features = [ "mount", "sched", "user" ] }
+nix = { version = "0.32", features = [ "mount", "sched", "user" ] }
 tempfile = "3.23.0"
 padsi = { path = "../padsi" }
+
+[profile.release]
+strip = true
+panic = "abort"
+lto = true
+codegen-units = 1

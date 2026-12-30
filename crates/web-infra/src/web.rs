@@ -23,6 +23,7 @@
 
 use anyhow::{Context, Result, anyhow};
 use hyper_util::rt::TokioIo;
+use rustls::crypto::aws_lc_rs::default_provider;
 use std::net::Ipv4Addr;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -212,10 +213,10 @@ async fn https_setup(conf: &Arc<GlobalConfig>, set: &mut JoinSet<()>) -> Result<
                         };
                         let cev:Vec<CertificateDer<'static>>=vec![p12.cert().clone().cert_der];
                         let key=p12.priv_key().privkey_der().unwrap().clone_key();
-                        let config = ServerConfig::builder()
+                        let config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
+                            .with_safe_default_protocol_versions().expect("failed to use safe default protocol")
                             .with_no_client_auth()
-                            .with_single_cert(cev, key)
-                            .unwrap();
+                            .with_single_cert(cev, key).expect("failed to use key and certificate");
 
                         match start.into_stream(Arc::new(config)).await {
                             Ok(accepted_stream) => {

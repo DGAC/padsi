@@ -18,8 +18,6 @@
 //
 
 use std::time::{SystemTime, UNIX_EPOCH};
-//use chrono::{DateTime, Utc};
-//use anyhow::{anyhow, Result};
 
 ///
 /// Get the current unix timestamp

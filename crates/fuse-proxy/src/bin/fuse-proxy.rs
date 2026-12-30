@@ -3,7 +3,7 @@ use fuse_proxy::{Request, Response};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env;
-use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -141,7 +141,7 @@ async fn handle_fusermount_mount_request(
     let raw_fd = owned_fd.as_raw_fd();
 
     // Clear FD_CLOEXEC so the real fusermount3 inherits the FUSE fd
-    clear_cloexec(raw_fd);
+    clear_cloexec(&owned_fd);
 
     let full_opts = if options.is_empty() {
         format!("fd={}", raw_fd)
@@ -279,7 +279,7 @@ fn bubble_path_to_host_path(
     None
 }
 
-fn clear_cloexec(fd: RawFd) {
+fn clear_cloexec(fd: &Arc<OwnedFd>) {
     use nix::fcntl::{FcntlArg, FdFlag, fcntl};
     if let Ok(flags) = fcntl(fd, FcntlArg::F_GETFD) {
         let mut fd_flags = FdFlag::from_bits_truncate(flags);

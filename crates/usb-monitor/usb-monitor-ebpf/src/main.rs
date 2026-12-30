@@ -261,14 +261,14 @@ fn handle_exit_open(ctx: TracePointContext) -> Result<u32, u32> {
     };
     let tgid = bpf_get_current_pid_tgid() >> 32;
     unsafe {
-        if let Some(f) = TMP.get(tgid) {
+        if let Some(f) = TMP.get(&tgid) {
             if args.ret >= 0 {
                 let akey = ActiveKey {
                     _tgid: tgid,
                     _fd: args.ret as u64,
                 };
-                match ACTIVE.insert(akey, f, 0) {
-                    Ok(_) => match PROC.get(tgid) {
+                match ACTIVE.insert(&akey, f, 0) {
+                    Ok(_) => match PROC.get(&tgid) {
                         Some(data) => {
                             let mut ndata: [u64; PROC_OPENED_FD_LEN] = [0u64; PROC_OPENED_FD_LEN];
                             let mut added = false;
@@ -277,7 +277,7 @@ fn handle_exit_open(ctx: TracePointContext) -> Result<u32, u32> {
                                     0 => {
                                         ndata[idx] = args.ret as u64;
                                         added = true;
-                                        if let Err(err) = PROC.insert(tgid, ndata, 0) {
+                                        if let Err(err) = PROC.insert(&tgid, &ndata, 0) {
                                             error!(
                                                 &ctx,
                                                 "Failed to update to PROC map: error #{}", err
@@ -295,7 +295,7 @@ fn handle_exit_open(ctx: TracePointContext) -> Result<u32, u32> {
                         None => {
                             let mut data = [0u64; PROC_OPENED_FD_LEN];
                             data[0] = args.ret as u64;
-                            if let Err(err) = PROC.insert(tgid, data, 0) {
+                            if let Err(err) = PROC.insert(&tgid, &data, 0) {
                                 error!(&ctx, "Failed to add to PROC map: error #{}", err);
                             }
                         }
@@ -315,7 +315,7 @@ fn handle_exit_open(ctx: TracePointContext) -> Result<u32, u32> {
                     );
                 }
             }
-            if let Err(err) = TMP.remove(tgid) {
+            if let Err(err) = TMP.remove(&tgid) {
                 error!(
                     &ctx,
                     "Failed to remove entry in TMP for PID {}: error #{}", tgid, err
@@ -378,7 +378,7 @@ fn handle_enter_close(ctx: TracePointContext) -> Result<u32, u32> {
             }
 
             match ACTIVE.remove(&akey) {
-                Ok(_) => match PROC.get(tgid) {
+                Ok(_) => match PROC.get(&tgid) {
                     Some(data) => {
                         let mut ndata: [u64; PROC_OPENED_FD_LEN] = [0u64; PROC_OPENED_FD_LEN];
                         let mut removed = false;
@@ -386,7 +386,7 @@ fn handle_enter_close(ctx: TracePointContext) -> Result<u32, u32> {
                             if data[idx] == args.fd {
                                 ndata[idx] = 0;
                                 removed = true;
-                                if let Err(err) = PROC.insert(tgid, ndata, 0) {
+                                if let Err(err) = PROC.insert(&tgid, &ndata, 0) {
                                     error!(&ctx, "Failed to update to PROC map: error #{}", err);
                                 }
                                 break;
@@ -463,7 +463,7 @@ fn handle_process_exit(ctx: TracePointContext) -> Result<u32, u32> {
     }
     unsafe {
         let tgid = args.pid as u64;
-        if let Some(data) = PROC.get(tgid) {
+        if let Some(data) = PROC.get(&tgid) {
             let uid = bpf_get_current_uid_gid() as u32;
             for idx in 0..PROC_OPENED_FD_LEN {
                 if data[idx] != 0 {
@@ -502,7 +502,7 @@ fn handle_process_exit(ctx: TracePointContext) -> Result<u32, u32> {
                 }
             }
 
-            if let Err(err) = PROC.remove(tgid) {
+            if let Err(err) = PROC.remove(&tgid) {
                 error!(
                     &ctx,
                     "Failed to remove entry in PROC for PID {}: error #{}", tgid, err
@@ -521,10 +521,10 @@ fn handle_process_exit(ctx: TracePointContext) -> Result<u32, u32> {
 fn may_stage_to_tmp(ctx: &TracePointContext, filename: [u8; BUF_PATH_LEN]) {
     if filename.starts_with(USB_PATH_PREFIX) {
         let tgid = bpf_get_current_pid_tgid() >> 32;
-        if let Some(_f) = unsafe { TMP.get(tgid) } {
+        if let Some(_f) = unsafe { TMP.get(&tgid) } {
             warn!(ctx, "Already something in TMP for PID {}", tgid)
         }
-        if let Err(err) = TMP.insert(tgid, filename, 0) {
+        if let Err(err) = TMP.insert(&tgid, &filename, 0) {
             error!(ctx, "Failed to add to TMP map: error #{}", err)
         }
     }

@@ -11,3 +11,9 @@ path = "src/main.rs"
 anyhow = "1.0.102"
 libc = "0.2"
 padsi = { path = "../padsi" }
+
+[profile.release]
+strip = true
+panic = "abort"
+lto = true
+codegen-units = 1

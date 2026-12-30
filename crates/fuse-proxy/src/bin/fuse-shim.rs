@@ -28,7 +28,7 @@ use padsi::trace::debug;
 use std::env;
 use std::fs;
 use std::io;
-use std::os::fd::{FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{FromRawFd, OwnedFd, BorrowedFd};
 use std::path::PathBuf;
 use std::process::exit;
 use std::sync::Arc;
@@ -288,7 +288,7 @@ async fn main_umount() {
     }
 }
 
-pub fn adopt_fd(raw_fd: RawFd) -> io::Result<OwnedFd> {
+pub fn adopt_fd(raw_fd: i32) -> io::Result<OwnedFd> {
     if raw_fd < 0 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -296,8 +296,10 @@ pub fn adopt_fd(raw_fd: RawFd) -> io::Result<OwnedFd> {
         ));
     }
 
+    let borrowed_fd = unsafe { BorrowedFd::borrow_raw(raw_fd) };
+
     // Check if the FD is valid and currently open in this process.
-    if fcntl(raw_fd, FcntlArg::F_GETFD).is_err() {
+    if fcntl(borrowed_fd, FcntlArg::F_GETFD).is_err() {
         return Err(io::Error::last_os_error());
     }
 

@@ -5,8 +5,14 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.100"
-base64 = "0.22.1"
+base64 = "0.23.1"
 libc = "0.2.180"
-netdev = "0.45.0"
+netdev = "0.48.0"
 nflog = { path = "../nflog-rs" }
 padsi = { path = "../padsi" }
+
+[profile.release]
+strip = true
+panic = "abort"
+lto = true
+codegen-units = 1
