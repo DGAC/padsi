@@ -59,10 +59,14 @@ async fn main() -> Result<()> {
     if let Ok(v) = env::var("LOG_DIR") {
         log_dir = String::from(v)
     }
+    let trace_level=match env::var("TRACING") {
+        Ok(_) => LevelFilter::TRACE,
+        Err(_) => LevelFilter::OFF
+    };
     println!("Logging to directory '{}'", log_dir);
     let trace_conf = TraceConfig::new(&log_dir, "dbus-router")
         .with_stdout_output(false)
-        .with_file_level(LevelFilter::INFO)
+        .with_file_level(trace_level)
         .with_syslog_level(LevelFilter::INFO);
     let _t = tracing_setup_json(&trace_conf).expect("Failed to initialize logging");
 

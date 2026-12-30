@@ -3921,7 +3921,7 @@ TODO:
 \end_layout
 
 \begin_layout Standard
-Note:
+Notes:
 \end_layout
 
 \begin_layout Itemize
@@ -3944,6 +3944,37 @@ if the need arise,
 xdg-dbus-proxy
 \family default
  program could also be used for that.
+\end_layout
+
+\begin_layout Standard
+In comparison with 
+\family typewriter
+xdg-dbus-proxy
+\family default
+:
+\end_layout
+
+\begin_layout Itemize
+
+\family typewriter
+xdg-dbus-proxy
+\family default
+'s role is to filter D-Bus calls to a single remote D-Bus service,
+ it can't route between several D-Bus servers.
+\end_layout
+
+\begin_layout Itemize
+
+\family typewriter
+xdg-dbus-proxy
+\family default
+ allows unlimited access to the session's bus service 
+\family typewriter
+org.freedesktop.DBus
+\family default
+,
+ and more as specified by filters,
+ the D-Bus router allows unlimited access bus the application can't choose which remote D-Bus server to use.
 \end_layout
 
 \begin_layout Subsection
@@ -14642,128 +14673,41 @@ D-Bus router
 \end_layout
 
 \begin_layout Standard
-Because a D-Bus client's 
-\begin_inset Quotes eld
-\end_inset
-
-unique bus connection name
-\begin_inset Quotes erd
-\end_inset
-
- is assigned by the D-Bus server right after the connection is opened,
- the client receives its D-Bus address (it knows only one) from the first remote D-Bus server the D-Bus router connects to
-\begin_inset Foot
-status collapsed
-
-\begin_layout Plain Layout
-In the case of screen sharing (but possibly for other use cases),
- the objects which are manipulated across D-Bus messages are derived from that connection name on the session bus,
- so the first remote D-Bus server the D-Bus router connects to must be the 
-\begin_inset Quotes eld
-\end_inset
-
-real
-\begin_inset Quotes erd
-\end_inset
-
- session bus.
-\end_layout
-
-\end_inset
-
-.
- The D-Bus router thus has to keep track of which bus connection name each client has,
- of which connection name each remote D-Bus server has assigned to each client,
- and perform some 
-\begin_inset Quotes eld
-\end_inset
-
-translations
-\begin_inset Quotes erd
-\end_inset
-
- of addresses while messages are forwarded between the client and each remote D-Bus server.
-\end_layout
-
-\begin_layout Standard
-The structure of the D-Bus is as follows:
-\end_layout
-
-\begin_layout Itemize
-a global DBusRouter object listens for incoming connections on a Unix socket,
- authenticates each connecting client and creates 
+The D-Bus router is implemented in Rust in the 
 \family typewriter
-DBusClient
+crates/dbus-router
 \family default
- objects as necessary;
-\end_layout
-
-\begin_layout Itemize
-each connected D-Bus client is handled by a 
+ directory.
+ Beyond the main 
 \family typewriter
-DBusClient
+dbus-router
 \family default
- object which:
-\end_layout
-
-\begin_deeper
-\begin_layout Itemize
-receives messages from the D-Bus client and 
+ executable,
+ the crate also contains a 
+\family typewriter
+dbus-analyser
+\family default
+ program which can be used to visualize the D-Bus messages being sent and received when running a specific application (this program simply proxies the D-Bus Unix socket).
+ Below is an example of the 
+\family typewriter
+dbus-analyser
+\family default
+ tool used to analyze messages when displaying a desktop notification (only the first messages are shown,
+ the proxy being identified as the 
 \begin_inset Quotes eld
 \end_inset
 
-routes
+D-Bus router
 \begin_inset Quotes erd
 \end_inset
 
- them to the appropriate remove D-Bus server based in the predefined rules and the 
-\begin_inset Quotes eld
-\end_inset
-
-context
-\begin_inset Quotes eld
-\end_inset
-
- (while opening connections to each remote D-Bus server,
- and authenticating to them),
- while falling back to a default D-Bus service;
-\end_layout
-
-\begin_layout Itemize
-analyses messages and extract relevant information into its 
-\begin_inset Quotes eld
-\end_inset
-
-context
-\begin_inset Quotes erd
-\end_inset
-
- later used to route future messages (in the form of callbacks assigned to messages and called when the reply associated to the message is received);
-\end_layout
-
-\end_deeper
-\begin_layout Itemize
-as required,
- each 
-\family typewriter
-DBusClient
-\family default
- object opens a connection to a remote D-Bus server,
- and creates a 
-\family typewriter
-DBusRemoteService
-\family default
- object to handle it;
-\end_layout
-
-\begin_layout Standard
-Here is a summary diagram:
+ object):
 \end_layout
 
 \begin_layout Standard
 \align center
 \begin_inset Graphics
-	filename dbus-router-objects.png
+	filename dbus-analyser-desktop-notification.png
 	width 100col%
 
 \end_inset
@@ -14772,129 +14716,17 @@ Here is a summary diagram:
 \end_layout
 
 \begin_layout Standard
-The following diagram help understand the situation where a D-Bus client (identified as 
-\begin_inset Quotes eld
-\end_inset
-
-CLIENT-0
-\begin_inset Quotes erd
-\end_inset
-
-) connects to the D-Bus router and calls the 
+The same desktop notification program called when using the 
 \family typewriter
-GetId()
+dbus-router
 \family default
- method on the 
-\family typewriter
-org.freedesktop.DBus
-\family default
- interface of the 
-\family typewriter
-/org/freedesktop/DBus
-\family default
- object of the 
-\family typewriter
-org.freedesktop.DBus
-\family default
- service (the 
-\family typewriter
-/bubble/run/dbus-IH...O90
-\family default
- is the name of a second D-Bus's Unix socket):
-\end_layout
-
-\begin_layout Enumerate
-the client connects to the D-Bus router,
- calls the Hello() method,
- and get its connection name (
-\begin_inset Quotes eld
-\end_inset
-
-:1.434
-\begin_inset Quotes erd
-\end_inset
-
- here),
- the D-Bus router simply forwards the messages between the client and the 
-\begin_inset Quotes eld
-\end_inset
-
-real
-\begin_inset Quotes erd
-\end_inset
-
- host D-Bus session;
-\end_layout
-
-\begin_layout Enumerate
-the client calls the 
-\family typewriter
-Introspect()
-\family default
- method which is 
-\begin_inset Quotes eld
-\end_inset
-
-routed
-\begin_inset Quotes erd
-\end_inset
-
- to the other D-Bus service by the D-Bus router (based on its rules).
- Before forwarding that message to the selected D-Bus server,
- the D-Bus router opens a connection to that bus,
- calls the Hello() method,
- and catches the connection name assigned (
-\begin_inset Quotes eld
-\end_inset
-
-:1.0
-\begin_inset Quotes erd
-\end_inset
-
- here);
- this is done in the 
-\begin_inset Quotes eld
-\end_inset
-
-say Hello()
-\begin_inset Quotes erd
-\end_inset
-
- frame;
-\end_layout
-
-\begin_layout Enumerate
-the D-Bus router then sends the 
-\family typewriter
-Introspect()
-\family default
- call message to the D-Bus server,
- and,
- when reply come,
- translates the destination address before relaying the reply to the client;
-\end_layout
-
-\begin_layout Enumerate
-the client then calls the 
-\family typewriter
-GetId()
-\family default
- method,
- and the D-Bus router simply 
-\begin_inset Quotes eld
-\end_inset
-
-routes
-\begin_inset Quotes erd
-\end_inset
-
- messages back and forth while applying addresses translation.
+ is as follows:
 \end_layout
 
 \begin_layout Standard
 \align center
 \begin_inset Graphics
-	filename dbus-router-hello.png
+	filename dbus-router-desktop-notification.png
 	width 100col%
 
 \end_inset
@@ -14902,85 +14734,53 @@ routes
 
 \end_layout
 
-\begin_layout Paragraph
-Notes
-\end_layout
-
-\begin_layout Itemize
-passing file descriptors is implemented;
+\begin_layout Standard
+Where:
 \end_layout
 
 \begin_layout Itemize
 the 
-\family typewriter
-asyncio
-\family default
- module is used;
+\begin_inset Quotes eld
+\end_inset
+
+Session D-Bus server
+\begin_inset Quotes erd
+\end_inset
+
+ is the D-Bus server actually running in a bubble;
 \end_layout
 
 \begin_layout Itemize
-the D-Bus router can allow client applications to own service names in the default (fallback) remote D-Bus bus and receive method calls vie D-Bus;
-\end_layout
+the 
+\begin_inset Quotes eld
+\end_inset
 
-\begin_layout Itemize
-compared to 
-\family typewriter
-xdg-dbus-proxy
-\family default
-:
-\end_layout
+Host D-Bus server
+\begin_inset Quotes erd
+\end_inset
 
-\begin_deeper
-\begin_layout Itemize
-
-\family typewriter
-xdg-dbus-proxy
-\family default
-'s role is to filter D-Bus calls to a single remote D-Bus service,
- it can't route between several remote D-Bus servers.
-\end_layout
-
-\begin_layout Itemize
-
-\family typewriter
-xdg-dbus-proxy
-\family default
- allows unlimited access to the session's bus service 
-\family typewriter
-org.freedesktop.DBus
-\family default
-,
- and more as specified by filters,
- the D-Bus router allows unlimited access bus the application can't choose which remote D-Bus server to use.
-\end_layout
-
-\end_deeper
-\begin_layout Paragraph
-Debugging tips
+ is the D-Bus server of the GNOME session itself.
 \end_layout
 
 \begin_layout Standard
-Refer to the following log files:
+The following sections explain how to obtain those diagrams.
 \end_layout
 
-\begin_layout Itemize
+\begin_layout Subsubsection
+Analyzing D-Bus messages
+\end_layout
 
+\begin_layout Standard
+The 
 \family typewriter
-/tmp/dbus-router.log
+dbus-analyser
 \family default
-:
- contains all the inner events while handling messages,
- including the BASE64 encoded messages which can be analyzed using the 
-\begin_inset CommandInset href
-LatexCommand href
-name "python-dbus-next"
-target "https://github.com/altdesktop/python-dbus-next"
-literal "false"
-
-\end_inset
-
- module via some private objects,
+ tool intercepts messages between an application and the D-Bus session and generated a PDF report (which most of the time will be several pages long,
+ hence the PDF format).
+ To run this tool,
+ simply pass the program to run and its arguments as arguments of the tool,
  e.g.:
+ 
 \begin_inset listings
 lstparams "basicstyle={\footnotesize\ttfamily}"
 inline false
@@ -14988,130 +14788,104 @@ status open
 
 \begin_layout Plain Layout
 
->>> from dbus_next._private.unmarshaller import *
-\end_layout
-
-\begin_layout Plain Layout
-
->>> fd=open("msg.bin",
- "rb")
-\end_layout
-
-\begin_layout Plain Layout
-
->>> u=Unmarshaller(fd)
-\end_layout
-
-\begin_layout Plain Layout
-
->>> msg=u.unmarshall()
-\end_layout
-
-\begin_layout Plain Layout
-
->>> # analyse the msg object 
+$ dbus-analyser testing/do-desktop-nodify.sh
 \end_layout
 
 \end_inset
 
+ to display a desktop notification running the 
+\family typewriter
+testing/do-desktop-nodify.sh
+\family default
+ script.
+ Follow the tool's output to get the PDF.
+\end_layout
 
+\begin_layout Subsubsection
+Visualizing routed D-Bus messages
+\end_layout
+
+\begin_layout Standard
+The 
+\family typewriter
+dbus-router
+\family default
+ program actually routes messages between the 
+\begin_inset Quotes eld
+\end_inset
+
+real
+\begin_inset Quotes erd
+\end_inset
+
+ D-Bus session's server instance (started by GNOME when the user logged in) and another D-Bus servern this second server needs to be started (and disposed of at the end of the test).
+ This is automatically done by the 
+\family typewriter
+dbus-router-test.py
+\family default
+ in the 
+\family typewriter
+testing/
+\family default
+ directory (the script must be executed from within that directory).
+ This script:
 \end_layout
 
 \begin_layout Itemize
-the log file can be visualized using the 
+starts a bubblewrap environment;
+\end_layout
+
+\begin_layout Itemize
+runs a D-Bus server in it;
+\end_layout
+
+\begin_layout Itemize
+starts the 
 \family typewriter
-dbus-logs-visu.py
+dbus-router
 \family default
- tool which will generate
-\begin_inset Foot
-status open
-
-\begin_layout Plain Layout
-This relies on the 
-\begin_inset CommandInset href
-LatexCommand href
-name "PlantUML tool"
-target "https://plantuml.com/"
-literal "false"
-
-\end_inset
-
-.
+ program;
 \end_layout
 
-\end_inset
-
- UML sequence diagrams in PDF files (the output being like the one above).
- For example:
-\begin_inset listings
-lstparams "basicstyle={\footnotesize\ttfamily}"
-inline false
-status open
-
-\begin_layout Plain Layout
-
-$ dbus-logs-visu.py --out report.pdf /tmp/dbus-router.log report
-\end_layout
-
-\end_inset
-
- will generate a 
-\family typewriter
-report.pdf
-\family default
- file,
- while
-\begin_inset listings
-lstparams "basicstyle={\footnotesize\ttfamily}"
-inline false
-status open
-
-\begin_layout Plain Layout
-
-$ dbus-logs-visu.py /tmp/dbus-router.log list
-\end_layout
-
-\begin_layout Plain Layout
-
-20250519-09:17:07
-\end_layout
-
-\begin_layout Plain Layout
-
-20250519-09:17:19
-\end_layout
-
-\end_inset
-
-will list all the timestamps where some D-Bus events have been logged.
- Use this information to limit the size of the generated files via the 
+\begin_layout Itemize
+runs the 
 \begin_inset Quotes eld
 \end_inset
 
-
-\family typewriter
---since
-\family default
-
+foot
 \begin_inset Quotes erd
 \end_inset
 
- or 
+ terminal emulator program in which commands using D-Bus can be executed.
+ In this environment,
+ the 
+\family typewriter
+testing/
+\family default
+ directory is mounted as 
+\family typewriter
+/testing
+\family default
+ and the scripts it contains (including the 
+\family typewriter
+do-*
+\family default
+ scripts) can be executed as-is;
+\end_layout
+
+\begin_layout Itemize
+generated a PDF report when the 
 \begin_inset Quotes eld
 \end_inset
 
-
-\family typewriter
---until
-\family default
-
+foot
 \begin_inset Quotes erd
 \end_inset
 
- command line options.
+ program terminates.
 \end_layout
 
-\begin_layout Paragraph
+\begin_layout Subsubsection
 References
 \end_layout
 
@@ -15941,6 +15715,11 @@ nolink "false"
 \end_inset
 
 
+\end_layout
+
+\begin_layout Standard
+Note:
+ the same principle applies to other features like desktop notifications or screen locking.
 \end_layout
 
 \begin_layout Section

@@ -130,6 +130,7 @@ class DBusRouter(ProcessHandler):
         args=["./dbus-router", "--notifications", "--screensaver", "--screenshare", host_dbus_socket, apps_dbus_socket, self.dbus_socket]
         env=os.environ.copy()
         env["LOG_DIR"]=self._tmpdir
+        env["TRACING"]="1"
         #env["TOKIO_WORKER_THREADS"]="1"
         try:
             self.process=subprocess.Popen(args, env=env, stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
