@@ -526,18 +526,25 @@ class PadsiUserService:
 
     async def _start_initial_zones(self):
         """Start the zones or zone's infra which have to be started right from the beginning"""
+        tasks=[]
         for zone_name in self._gconf.get_zones_names():
             zone_conf = self._gconf.get_zone(zone_name)
-            if zone_conf.start_mode == config.StartMode.ALWAYS:
-                try:
-                    await self._get_zone_apps(zone_conf)
-                except Exception as e: # noqa: BLE001
-                    syslog.syslog(syslog.LOG_ERR, f"Error while starting zone '{zone_name}': {e}")
-            elif zone_conf.start_mode == config.StartMode.ALWAYS_INFRA:
-                try:
-                    await self._get_zone_infra_and_userfiles(zone_conf)
-                except Exception: # noqa: BLE001,S110
-                    pass # error already logged
+            match zone_conf.start_mode:
+                case config.StartMode.ALWAYS:
+                    syslog.syslog(syslog.LOG_INFO, f"Starting zone '{zone_name}'")
+                    try:
+                        tasks.append(self._get_zone_apps(zone_conf))
+                    except Exception as e: # noqa: BLE001
+                        syslog.syslog(syslog.LOG_ERR, f"Error while starting zone '{zone_name}': {e}")
+                case config.StartMode.ALWAYS_INFRA:
+                    syslog.syslog(syslog.LOG_INFO, f"Starting zone '{zone_name}' infra")
+                    try:
+                        tasks.append(self._get_zone_infra_and_userfiles(zone_conf))
+                    except Exception: # noqa: BLE001,S110
+                        pass # error already logged
+                case config.StartMode.ON_DEMAND:
+                    syslog.syslog(syslog.LOG_INFO, f"Not yet starting zone '{zone_name}'")
+        await asyncio.gather(*tasks, return_exceptions=True)
         syslog.syslog(syslog.LOG_INFO, "Finished starting always present zones")
 
     async def _zones_background_cleaner(self):
