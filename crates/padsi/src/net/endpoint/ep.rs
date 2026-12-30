@@ -44,8 +44,8 @@ pub struct EndPoint {
 
 impl EndPoint {
     /// Create an endpint
-    /// The expected format is: <zones> [ '^' <protocols> [ '^' <ports> ] ]
-    /// Otherwise, the expected format is: <zones> [ '^' <ports> ]
+    /// The expected format is: &lt;zones&gt; [ '^' &lt;protocols&gt; [ '^' &lt;ports&gt; ] ]
+    /// Otherwise, the expected format is: &lt;zones&gt; [ '^' &lt;ports&gt; ]
     ///
     pub fn new(spec: &str) -> Result<Self> {
         let spec = spec.trim();
