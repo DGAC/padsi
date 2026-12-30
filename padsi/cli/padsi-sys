@@ -27,6 +27,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import ipaddress
 import json
 import os
@@ -326,7 +327,7 @@ def _show_traffic_shaper_info(tshaper: TrafficShaper):
     if not tshaper.net_ns_exists:
         print(Fore.MAGENTA + f"{_indent}does not exist" + Fore.RESET)
     else:
-        match tshaper.functionnal:
+        match asyncio.run(tshaper.is_functionnal()):
             case True:
                 print(f"{_indent}is functionnal")
             case False:
@@ -540,17 +541,17 @@ def get_admin_ns_infos(admns:str) -> dict:
     raise Exception(resp.text)
 
 
-def _get_traffic_shaper_descr(tsp: TrafficShaper|None) -> str:
-    if tsp is None:
+def _get_traffic_shaper_descr(tshaper: TrafficShaper|None) -> str:
+    if tshaper is None:
         return "direct network access"
     else:
-        match tsp.functionnal:
+        match asyncio.run(tshaper.is_functionnal()):
             case True:
-                return f"{tsp.name} ({tsp.ts_type}, functionnal)"
+                return f"{tshaper.name} ({tshaper.ts_type}, functionnal)"
             case False:
-                return f"{tsp.name} ({tsp.ts_type}, not functionnal)"
+                return f"{tshaper.name} ({tshaper.ts_type}, not functionnal)"
             case _:
-                return f"{tsp.name} ({tsp.ts_type})"
+                return f"{tshaper.name} ({tshaper.ts_type})"
 
 def _format_rule(rule:FWRule|ResolvRule) -> str:
     if rule.action=="allow":

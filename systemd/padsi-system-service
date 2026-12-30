@@ -35,7 +35,6 @@ import subprocess
 import sys
 import syslog
 import tempfile
-import time
 from dataclasses import dataclass
 
 import aiofiles
@@ -560,18 +559,30 @@ class UserServer(Server):
             raise res
 
     async def _network_status(self, args:dict) -> Message:
-        t_shappers:dict={}
+        # get each traffic shapper's status
+        tasks=[]
         for tsp in self._traffic_shapers.values():
+            tasks.append(self._sf.async_do(tsp.name, tsp.is_functionnal))
+        results=await asyncio.gather(*tasks, return_exceptions=True)
+
+        # prepare final result
+        tsp_data:dict={}
+        for (i, tsp) in enumerate(self._traffic_shapers.values()):
             try:
-                functionnal=await self._sf.do(tsp.name, tsp.is_functionnal)
-                t_shappers[tsp.name]={
+                tsp_res=results[i]
+                if isinstance(tsp_res, Exception):
+                    syslog.syslog(syslog.LOG_ERR, f"Could not get information about traffic shaper '{tsp.name}': {tsp_res}")
+                    f=None
+                else:
+                    f=tsp_res
+                tsp_data[tsp.name]={
                     "type": tsp.ts_type,
-                    "functionnal": functionnal
+                    "functionnal": f
                 }
             except Exception as e: # noqa: BLE001
                 syslog.syslog(syslog.LOG_ERR, f"Could not get information about traffic shaper '{tsp.name}': {e}")
         res={
-            "traffic-shapers": t_shappers
+            "traffic-shapers": tsp_data
         }
         return Message(MessageType.REPLY, res)
 
@@ -1530,15 +1541,15 @@ class PadsiSystemService(usersession.UserSessionNotifier):
             self._traffic_shapers[tshaper.name]=(tshaper)
             self._traffic_shapers={k:self._traffic_shapers[k] for k in sorted(self._traffic_shapers)} # sort by name
 
-    def _update_dns_resolvers_list(self):
+    async def _update_dns_resolvers_list(self):
         """Parse /etc/resolv to determine the current DNS resolvers
         """
         counter=0
         while counter<5:
             resolvers:set[ipaddress.IPv4Address]=set()
             try:
-                with open("/etc/resolv.conf", "rt") as fd:
-                    for line in fd:
+                async with aiofiles.open("/etc/resolv.conf", "rt") as fd:
+                    async for line in fd:
                         if line.startswith("nameserver"):
                             try:
                                 (_, addr)=line.split(maxsplit=1)
@@ -1553,7 +1564,7 @@ class PadsiSystemService(usersession.UserSessionNotifier):
                 break
             else:
                 counter+=1
-                time.sleep(0.5)
+                await asyncio.sleep(0.5)
 
     def _setup_traffic_shapers(self):
         """This tasks adapt traffic shapers when it receives an event
@@ -1591,7 +1602,7 @@ class PadsiSystemService(usersession.UserSessionNotifier):
                 if _debug:
                     syslog.syslog(syslog.LOG_INFO, "Adapting traffic shapers: updating list of DNS resolvers")
                 current_dns_resolvers=self._dns_resolvers
-                self._update_dns_resolvers_list()
+                await self._update_dns_resolvers_list()
                 if _debug:
                     syslog.syslog(syslog.LOG_INFO, f"Adapting traffic shapers: updated DNS resolvers list to {self._dns_resolvers} vs previously {current_dns_resolvers}")
 
@@ -1599,7 +1610,7 @@ class PadsiSystemService(usersession.UserSessionNotifier):
                 action_required=current_dns_resolvers!=self._dns_resolvers
                 if not action_required:
                     for tshaper in self._traffic_shapers.values():
-                        if not tshaper.functionnal:
+                        if not await tshaper.is_functionnal():
                             action_required=True
                             break
 
@@ -1634,7 +1645,7 @@ class PadsiSystemService(usersession.UserSessionNotifier):
 
                     # let all the traffic shapers adapt to the new settings
                     for tshaper in self._traffic_shapers.values():
-                        if not tshaper.functionnal:
+                        if not await tshaper.is_functionnal():
                             try:
                                 syslog.syslog(syslog.LOG_INFO, f"Adapting traffic shapers: adapt traffic shaper {tshaper.name}")
                                 await tshaper.adapt(len(self._dns_resolvers)>0, self._host_fw)

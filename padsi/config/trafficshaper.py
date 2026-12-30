@@ -265,14 +265,10 @@ class TrafficShaper:
     #
     # To be implemented by sub classes
     #
-    @property
-    def functionnal(self) -> bool | None:
+    async def is_functionnal(self) -> bool | None:
         """Tell if the traffic shaper is fully functionnal, or None if it can't be tested"""
         # to be overridden by actual implementation
         return None
-
-    def is_functionnal(self) -> bool | None:
-        return self.functionnal
 
     async def adapt(self, dns_resolvers_found: bool, host_fw: fwlib.Firewall):
         """Function called whenever the /etc/resolv.conf file changes or the traffic shaper is not functional

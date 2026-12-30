@@ -66,13 +66,15 @@ class OpenVPNTrafficShaper(TrafficShaper):
         """Name of the OpenVPN network interface"""
         return self._vpn_iface_name
 
-    @property
-    def functionnal(self) -> bool | None:
+    async def is_functionnal(self) -> bool | None:
         res=None
         if self._ping_test is not None:
             try:
                 args=["ip", "netns", "exec", self.net_ns, "ping", "-c", "1", str(self._ping_test)]
-                proc = subprocess.run(args, timeout=1, capture_output=True, check=False)
+                proc = await asyncio.create_subprocess_exec(*args,
+                       stdout=asyncio.subprocess.PIPE,
+                       stderr=asyncio.subprocess.PIPE)
+                (_stdout, _stderr)=await proc.communicate()
                 if proc.returncode!=255:
                     res=proc.returncode == 0
             except subprocess.TimeoutExpired:
@@ -189,7 +191,7 @@ class OpenVPNTrafficShaper(TrafficShaper):
 
         # we already have a running instance, test if the VPN still works
         if self._proc is not None:
-            if self.functionnal:
+            if await self.is_functionnal():
                 return
 
             # kill existing VPN service
