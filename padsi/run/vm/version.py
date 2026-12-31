@@ -691,7 +691,7 @@ class VMVersion:
 
         Note: must not be "staged" as it is reserved for staged VM versions
         """
-        if re.match(r"^[a-zA-Z]+[a-zA-Z0-9_-]*$", nickname):
+        if re.match(r"^[a-zA-Z][a-zA-Z0-9_-]*$", nickname):
             return nickname not in ("staged", "base", "user", "snapshot")
         return False
 

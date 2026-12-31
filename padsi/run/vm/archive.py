@@ -111,7 +111,7 @@ class VMArchive:
                 raise VMArchiveException("Could not open archive, or nvalid archive: missing or invalid manifest")
 
     def extract(self, vm_conf:VirtualMachine, uid:int|None=None) -> str:
-        """Extract the VM version's files in the <staged_dir>/<extract-id> directory where extract-id is a generated UUDI4
+        """Extract the VM version's files in the <staged_dir>/<extract-id> directory where extract-id is a generated UUID4
         If the archive is partial, this function makes a very basic check based on the file size
         before extracting it to the selected directory (the complete hash check will be performed by the user service when asked)
 

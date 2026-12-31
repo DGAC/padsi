@@ -1202,6 +1202,8 @@ try:
                 else:
                     print("No information returned", file=sys.stderr)
 
+            # TODO: wait for the result of the operation and remove iso_file is any was created
+
         case "vm-import":
             client=get_service_client(True)
             hdd_file=args["hdd-file"]
@@ -1240,6 +1242,7 @@ try:
                 print(f"{json.dumps(data, indent=4)}")
             else:
                 print(f"VM version: {data['vm-version']}") # pyright: ignore
+            # TODO: wait for the result of the operation and remove iso_file is any was created
 
         case "vm-publish":
             client=get_service_client()

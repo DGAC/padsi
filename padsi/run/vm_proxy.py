@@ -26,6 +26,7 @@
 import asyncio
 import json
 import os
+import re
 import syslog
 from collections.abc import Callable
 
@@ -72,6 +73,8 @@ async def vm_load(gconf: Configuration, sys_call: Callable, uid: int, gid: int, 
     vm_conf = gconf.get_vm(VMUsage.INSTALL, vm_id)
     if vm_conf is None:
         raise VMProxyException(f"Unknown VM {vm_id}")
+    if re.match(r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$', extract_id) is None:
+        raise VMProxyException(f"Invalid extract ID '{extract_id}'")
     vm_conf.check_user_allowed(uid)
     await create_vm_dirs(sys_call, vm_id, VMUsage.INSTALL)
 

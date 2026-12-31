@@ -271,7 +271,7 @@ class ZoneVM(ZoneFoundations):
         self._vm_monitor_component = comp
 
         # USB redirection
-        comp = usbredir.USBRedir(os.path.join(self._run_dir, "padsi-usbredir.sock"), self.logs_dir)
+        comp = usbredir.USBRedir(os.path.join(self.run_dir, "padsi-usbredir.sock"), self.logs_dir)
         self.add_component(comp)
 
         # FW log
@@ -329,7 +329,7 @@ class ZoneVM(ZoneFoundations):
         shim_lib = os.path.realpath(os.path.join(script_dir, "..", "..", "bin", "netlink-shim.so"))
         if not os.path.isfile(shim_lib):
             raise ZoneVMException(f"Netlink shim library '{shim_lib}' is missing")
-        preload_file = os.path.join(self._run_dir, "netlink.preload")
+        preload_file = os.path.join(self.run_dir, "netlink.preload")
         with open(preload_file, "wt") as fd:
             fd.write(f"{shim_lib}\n")
         mounts.add(nsbubble.MountPoint(preload_file, "/etc/ld.so.preload"))

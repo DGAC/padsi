@@ -987,10 +987,6 @@ class PadsiUserService:
             # start the VM
             vmzone.start_vm()
 
-            # remove ISO file which was created on the fly to pack files together
-            if iso_file is not None:
-                os.remove(iso_file)
-
             if zinfra is not None:
                 await self._call_system_service(
                     {
@@ -1173,7 +1169,8 @@ class PadsiUserService:
 
             return json_response(data)
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not get status ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_status() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
     def _set_zone_autostop(self, izone: run.ZoneApps):
         # defining zones' auto-stopping is impossible: some programs like gnome-terminal will spawn some other
@@ -1197,7 +1194,8 @@ class PadsiUserService:
             if not args:
                 raise UserServiceException("process to run is not specified")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         try:
             if len(args) == 0:
@@ -1212,7 +1210,8 @@ class PadsiUserService:
             self._set_zone_autostop(izone)
             return json_response({"pid": pid})
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not start the program: ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not start the program: {e}")
+            return web.Response(text="Could not start the program", status=400)
 
     async def _api_vm_status(self, request: web.Request):
         try:
@@ -1222,7 +1221,8 @@ class PadsiUserService:
             verbose = request.rel_url.query.get("verbose") == "True"
             zone_name = request.rel_url.query.get("zone")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         try:
             vm: config.VirtualMachine | None = None
@@ -1249,7 +1249,8 @@ class PadsiUserService:
             return json_response(result)
 
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not get the VM's status: ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not get the VM's status: {e}")
+            return web.Response(text=f"Could not get the VM's status", status=400)
 
     def _vm_show_viewer(self, zone_name: str, vm_version: run.VMVersion):
         """Force the VM viewer to be displayed"""
@@ -1584,7 +1585,8 @@ class PadsiUserService:
             if iso_file is not None and (not isinstance(iso_file, str) or not misc.is_iso_image(iso_file)):
                 raise UserServiceException("Invalid extra ISO file argument")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         # actual actions
         match action:
@@ -1593,7 +1595,8 @@ class PadsiUserService:
                     await vm_proxy.create_vm_dirs(self._call_system_service, vm_id, config.VMUsage.INSTALL)
                     return json_response(None)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not create directories for VM files: {e}", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not create directories for VM files: {e}")
+                    return web.Response(text="Could not create directories for VM files", status=400)
 
             case "import":
                 try:
@@ -1603,7 +1606,8 @@ class PadsiUserService:
                     message = data.get("message")
                     return await self._vm_post_import(vm_id, hdd_file, vars_file, message)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not import the VM: {e}", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not import the VM: {e}")
+                    return web.Response(text="Could not import the VM", status=400)
 
             case "load":
                 try:
@@ -1613,21 +1617,24 @@ class PadsiUserService:
                     message = data.get("message")
                     return await self._vm_post_load(vm_id, extract_id, message)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not load the VM: {e}", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not load the VM: {e}")
+                    return web.Response(text="Could not load the VM", status=400)
 
             case "install":
                 try:
                     usage = config.VMUsage(action)
                     return await self._vm_install_or_update(usage, vm_id, zone_name, boot_iso, extra_isos, iso_file)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not install the VM: {e}", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not install the VM: {e}")
+                    return web.Response(text="Could not install the VM", status=400)
 
             case "update":
                 try:
                     usage = config.VMUsage(action)
                     return await self._vm_install_or_update(usage, vm_id, zone_name, boot_iso, extra_isos, iso_file)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not update the VM: {e}", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not update the VM: {e}")
+                    return web.Response(text="Could not update the VM", status=400)
 
             case "run":
                 try:
@@ -1637,7 +1644,8 @@ class PadsiUserService:
                     nickname = data.get("nickname")
                     return await self._vm_run(vm_id, nickname, zone_name)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not run VM: {e}", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not run the VM: {e}")
+                    return web.Response(text="Could not run VM", status=400)
 
             case None:
                 raise UserServiceException("Invalid input: no action specified")
@@ -1654,7 +1662,8 @@ class PadsiUserService:
             if zone_name is not None and not isinstance(zone_name, str):
                 raise UserServiceException("Invalid zone name")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         try:
             # determine VM and zone configs to use
@@ -1691,7 +1700,8 @@ class PadsiUserService:
                 return json_response(None)
             raise UserServiceException("VM does not exist or is not running")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not display the VM: ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not display the VM: {e}")
+            return web.Response(text="Could not display the VM", status=400)
 
     async def _vm_run_raw(self, task: Task, zone_conf: config.Zone, vm_conf: config.VirtualMachine,
         vm_version: run.VMVersion, boot_iso: str | None = None, extra_isos: list[str] | None = None, iso_file: str | None = None):
@@ -1773,7 +1783,8 @@ class PadsiUserService:
             vm_id = config.strip_vm_id(data.get("vm-id"))
             vm_version=data.get("vm-version")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         # actual actions
         match action:
@@ -1791,7 +1802,8 @@ class PadsiUserService:
                 except Exception as e: # noqa: BLE001
                     if task is not None:
                         await self._mark_task_finished(task)
-                    return web.Response(text=str(e), status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not publish the VM version: {e}")
+                    return web.Response(text="Could not publish the VM version", status=400)
 
             case "merge":
                 task=None
@@ -1811,7 +1823,8 @@ class PadsiUserService:
                 except Exception as e: # noqa: BLE001
                     if task is not None:
                         await self._mark_task_finished(task)
-                    return web.Response(text=str(e), status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not merge the VM version: {e}")
+                    return web.Response(text="Could not merge the VM version", status=400)
 
             case "keep":
                 try:
@@ -1821,7 +1834,8 @@ class PadsiUserService:
                     res= await vm_proxy.vm_keep(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, message)
                     return json_response(res)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=str(e), status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not keep the VM version: {e}")
+                    return web.Response(text="Could not keep the VM version", status=400)
 
             case "clone":
                 try:
@@ -1831,7 +1845,8 @@ class PadsiUserService:
                     res= await vm_proxy.vm_clone(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, data.get("vm-clone-version"), message)
                     return json_response(res)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=str(e), status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not clone the VM version: {e}")
+                    return web.Response(text="Could not clone the VM version", status=400)
 
             case None:
                 raise UserServiceException("Invalid input: no action specified")
@@ -1858,7 +1873,8 @@ class PadsiUserService:
                     res = await vm_proxy.vm_cleanup(self._gconf, self._call_system_service, vm_id, zone_name)
                     return json_response(res)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not clean VM: ({e})", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not clean VM version: {e}")
+                    return web.Response(text="Could not clean VM version", status=400)
 
             case "delete":
                 try:
@@ -1870,7 +1886,8 @@ class PadsiUserService:
                     res= await vm_proxy.vm_delete(self._gconf, self._call_system_service, userid, vm_id, zone_name, vm_version, force)
                     return json_response(res)
                 except Exception as e: # noqa: BLE001
-                    return web.Response(text=f"Could not discard VM version ({e})", status=400)
+                    syslog.syslog(syslog.LOG_ERR, f"Could not discard VM version: {e}")
+                    return web.Response(text="Could not discard VM version", status=400)
 
             case None:
                 raise UserServiceException("Invalid input: no action specified")
@@ -1886,7 +1903,8 @@ class PadsiUserService:
             if zone_name is not None and not isinstance(zone_name, str):
                 raise UserServiceException("Invalid zone name")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         # actual actions
         try:
@@ -1909,7 +1927,8 @@ class PadsiUserService:
             return json_response(None)
 
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not create VM launcher: ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not create VM launcher: {e}")
+            return web.Response(text="Could not create VM launcher", status=400)
 
     async def _api_launcher_delete(self, request: web.Request):
         # analyse arguments
@@ -1921,7 +1940,8 @@ class PadsiUserService:
             if zone_name is not None and not isinstance(zone_name, str):
                 raise UserServiceException("Invalid zone name")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid inpu: ({e}")
+            return web.Response(text="Invalid input", status=400)
 
         # actual actions
         try:
@@ -1941,7 +1961,8 @@ class PadsiUserService:
             return json_response(None)
 
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not delete VM launcher: ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not delete VM launcher: {e}")
+            return web.Response(text="Could not delete VM launcher", status=400)
 
     #
     # Web redirection
@@ -1961,7 +1982,8 @@ class PadsiUserService:
             if pid <= 0:
                 raise UserServiceException(f"Invalid PID number '{pid}'")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         try:
             # get the zone in which the process is
@@ -2031,7 +2053,8 @@ class PadsiUserService:
                 syslog.syslog(syslog.LOG_DEBUG, f"get_web_redir: user request can be opened in zones: {res}")
             return json_response({"zones": res})
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_web_redir_get() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
     async def _api_web_redir_post(self, request: web.Request):
         try:
@@ -2049,7 +2072,8 @@ class PadsiUserService:
             if browser not in config.ProgramPoliciesFactory().supported_browsers:
                 raise UserServiceException(f"Unsupported browser '{browser}'")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         try:
             izone = await self._get_zone_apps(zone_conf)
@@ -2060,7 +2084,8 @@ class PadsiUserService:
             self._set_zone_autostop(izone)
             return json_response({"pid": pid})
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not create VM launcher: ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not create VM launcher: {e}")
+            return web.Response(text="Could not create VM launcher", status=400)
 
     #
     # USB devices access
@@ -2081,43 +2106,41 @@ class PadsiUserService:
                 return json_response({})
             devices_ids = devices_ids.split(",")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         try:
             # ask the system service
-            try:
-                data = await self._call_system_service(
-                    {"cmde": "usb-device-state", "devices": devices_ids}
-                )
-                if not isinstance(data, dict):
-                    raise UserServiceException("CODEBUG: 'usb-device-state' did not return a dict")
-                # data will be like:
-                # {
-                #     "003:012": {
-                #         "used-by": [1000]    <-- list of UIDs or None
-                #         "reserved-by": 1001  <-- single UID, or None
-                #     }
-                # }
-                resdata = {}
-                for dev_id, dev_data in data.items():
-                    resdata[dev_id] = {
-                        "used-by": (
-                            [_uid_to_user_name(uid) for uid in dev_data["used-by"]]
-                            if dev_data["used-by"] is not None
-                            else None
-                        ),
-                        "reserved-by": (
-                            _uid_to_user_name(dev_data["reserved-by"])
-                            if dev_data["reserved-by"] is not None
-                            else None
-                        ),
-                    }
-                return json_response(resdata)
-            except Exception as e:
-                syslog.syslog(syslog.LOG_ERR, f"Could not get USB devices' status for '{devices_ids}': {e}")
-                raise
+            data = await self._call_system_service(
+                {"cmde": "usb-device-state", "devices": devices_ids}
+            )
+            if not isinstance(data, dict):
+                raise UserServiceException("CODEBUG: 'usb-device-state' did not return a dict")
+            # data will be like:
+            # {
+            #     "003:012": {
+            #         "used-by": [1000]    <-- list of UIDs or None
+            #         "reserved-by": 1001  <-- single UID, or None
+            #     }
+            # }
+            resdata = {}
+            for dev_id, dev_data in data.items():
+                resdata[dev_id] = {
+                    "used-by": (
+                        [_uid_to_user_name(uid) for uid in dev_data["used-by"]]
+                        if dev_data["used-by"] is not None
+                        else None
+                    ),
+                    "reserved-by": (
+                        _uid_to_user_name(dev_data["reserved-by"])
+                        if dev_data["reserved-by"] is not None
+                        else None
+                    ),
+                }
+            return json_response(resdata)
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not get USB devices' status for '{devices_ids}': ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not get USB devices' status for '{devices_ids}': {e}")
+            return web.Response(text=f"Could not get USB devices' status for '{devices_ids}'", status=400)
 
     async def _api_usb_device_post(self, request: web.Request):
         try:
@@ -2126,20 +2149,18 @@ class PadsiUserService:
             if not isinstance(device_id, str):
                 raise UserServiceException(f"USB device ID '{device_id}'")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Invalid input: {e}")
+            return web.Response(text="Invalid input", status=400)
 
         try:
             # ask the system service
-            try:
-                data = await self._call_system_service(
-                    {"cmde": "usb-device-reserve", "device-id": device_id}
-                )
-                return json_response(data)
-            except Exception as e:
-                syslog.syslog(syslog.LOG_ERR, f"Could not reserve USB device '{device_id}': {e}")
-                raise
+            data = await self._call_system_service(
+                {"cmde": "usb-device-reserve", "device-id": device_id}
+            )
+            return json_response(data)
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Could not reserve USB device '{device_id}': ({e})", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"Could not reserve USB device '{device_id}': {e}")
+            return web.Response(text=f"Could not reserve USB device '{device_id}'", status=400)
 
 
 async def monitor_process(proc: subprocess.Popen, context: str):

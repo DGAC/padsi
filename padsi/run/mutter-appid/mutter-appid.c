@@ -34,7 +34,6 @@
 #include <errno.h>
 #include <unistd.h>
 
-#include "utils.h"
 #include "utils.c"
 
 #define DEBUG

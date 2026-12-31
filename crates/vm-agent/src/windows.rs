@@ -22,10 +22,15 @@ use padsi::trace::{debug, error, info, warn};
 use shell_words;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::OsStr;
+use std::ffi::{c_void, OsStr};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::{thread, time};
+
+use windows::Win32::NetworkManagement::NetManagement::{
+    NERR_Success, NetApiBufferFree, NetUserGetInfo, USER_INFO_2,
+};
+use windows::core::PCWSTR;
 
 use crate::agent::OsAgent;
 use crate::config::{AgentConfig, VMUsage};
@@ -55,10 +60,7 @@ pub type PlatformAgent = WindowsAgent;
 
 pub fn log_dir() -> String {
     let exe = std::env::current_exe().expect("current_exe() failed");
-    let dir = exe.parent().expect(&format!(
-        "WTF: current exe '{:?}' has no parent directory!",
-        exe
-    ));
+    let dir = exe.parent().expect(&format!("WTF: current exe '{exe:?}' has no parent directory!"));
     dir.to_string_lossy().into()
 }
 
@@ -159,14 +161,10 @@ impl OsAgent for WindowsAgent {
                             *b_val = true;
                         }
                     } else {
-                        error!(
-                            "failed to execute {:?}: {}",
-                            cmd,
-                            String::from_utf8_lossy(&output.stderr[..])
-                        )
+                        error!("failed to execute {cmd:?}: {}", String::from_utf8_lossy(&output.stderr[..]))
                     }
                 }
-                Err(err) => error!("failed to execute {:?}: {}", cmd, err.to_string()),
+                Err(err) => error!("failed to execute {cmd:?}: {}", err.to_string()),
             }
         }
         *b_val
@@ -209,10 +207,7 @@ impl OsAgent for WindowsAgent {
                 }
                 Ok(())
             }
-            Err(err) => Err(anyhow!(
-                "could not shut down the system: {}",
-                err.to_string()
-            )),
+            Err(err) => Err(anyhow!("could not shut down the system: {}", err.to_string())),
         }
     }
 
@@ -234,13 +229,13 @@ impl OsAgent for WindowsAgent {
                     Some(output) => {
                         let o = output.to_owned();
                         b_tasks.remove(&id); // get rid of the task
-                        info!("Getting rid of task {} which has been queried", id);
+                        info!("Getting rid of task {id} which has been queried");
                         Ok(Some(o))
                     }
                     None => Ok(None),
                 }
             }
-            None => Err(anyhow!("no task with ID '{}'", id)),
+            None => Err(anyhow!("no task with ID '{id}'")),
         }
     }
 
@@ -296,8 +291,7 @@ fn virtiofs_is_mapped(fsname: &str) -> Result<Option<String>> {
                 .output()?;
             if !res.status.success() {
                 return Err(anyhow!(format!(
-                    "error executing WinFSP launctl to get info about drive {}: {}",
-                    drive,
+                    "error executing WinFSP launctl to get info about drive {drive}: {}",
                     String::from_utf8_lossy(&res.stderr[..]).into_owned()
                 )));
             }
@@ -309,29 +303,20 @@ fn virtiofs_is_mapped(fsname: &str) -> Result<Option<String>> {
             let out = String::from_utf8_lossy(&res.stdout[..]);
             let lines = out.lines().collect::<Vec<&str>>();
             if lines.len() < 3 || lines[0] != "OK" {
-                return Err(anyhow!(format!(
-                    "unexpected info output about WinFsp mapped drive '{}': {}",
-                    drive,
-                    String::from_utf8_lossy(&res.stdout[..])
-                )));
+                return Err(anyhow!(format!("unexpected info output about WinFsp mapped drive '{drive}': {}",
+                    String::from_utf8_lossy(&res.stdout[..]))));
             }
             match shell_words::split(lines[2]) {
                 Ok(parts) => {
                     if parts.len() != 5 {
-                        return Err(anyhow!(format!(
-                            "unexpected info output about WinFsp mapped drive '{}': {}",
-                            drive, lines[2]
-                        )));
+                        return Err(anyhow!(format!("unexpected info output about WinFsp mapped drive '{drive}': {}", lines[2])));
                     }
                     if parts[2] == fsname {
                         return Ok(Some(parts[4].clone()));
                     }
                 }
                 Err(_) => {
-                    return Err(anyhow!(format!(
-                        "unexpected info output about WinFsp mapped drive '{}': {}",
-                        drive, lines[2]
-                    )));
+                    return Err(anyhow!(format!("unexpected info output about WinFsp mapped drive '{drive}': {}", lines[2])));
                 }
             }
         }
@@ -340,7 +325,7 @@ fn virtiofs_is_mapped(fsname: &str) -> Result<Option<String>> {
 }
 
 fn virtiofs_map_drive(fsname: &str, drive_letter: char) -> Result<()> {
-    info!("Mapping fs '{}' to drive letter '{}'", fsname, drive_letter);
+    info!("Mapping fs '{fsname}' to drive letter '{drive_letter}'");
     let drive = format!("{}:", drive_letter);
     let vdrive = format!("viofs{}", drive_letter);
     let args: Vec<&str> = vec!["start", "virtiofs", &vdrive, fsname, &drive];
@@ -352,10 +337,7 @@ fn virtiofs_map_drive(fsname: &str, drive_letter: char) -> Result<()> {
     match cmd.output() {
         Ok(output) => {
             if output.status.success() {
-                info!(
-                    "VirtioFS '{}' will soon be mapped to {}, waiting a bit",
-                    fsname, drive
-                );
+                info!("VirtioFS '{fsname}' should soon be mapped to drive {drive}, waiting a bit",);
                 let mut counter = 0;
                 let step_ms = 250;
                 let delay = time::Duration::from_millis(step_ms);
@@ -366,51 +348,27 @@ fn virtiofs_map_drive(fsname: &str, drive_letter: char) -> Result<()> {
                     match drive_p.try_exists() {
                         Ok(e) => {
                             if e {
-                                info!("VirtioFS '{}' is now mapped to {}", fsname, drive);
+                                info!("VirtioFS '{fsname}' is now mapped to drive {drive}");
                                 return Ok(());
                             } else {
-                                debug!(
-                                    "VirtioFS '{}' is not yet mapped to {}, waiting a bit...",
-                                    fsname, drive
-                                );
+                                debug!("VirtioFS '{fsname}' is not yet mapped to drive {drive}, waiting a bit...",);
                             }
                         }
-                        Err(err) => {
-                            warn!(
-                                "Failed to determine if {} exists: {}",
-                                drive,
-                                err.to_string()
-                            )
-                        }
+                        Err(err) => warn!("Failed to determine if drive {drive} exists: {}",err.to_string())
                     }
                 }
 
-                let msg = format!(
-                    "VirtioFS '{}' has not been mapped to {}, even though we waited for {} ms",
-                    fsname,
-                    drive,
-                    counter * step_ms
-                );
+                let msg = format!("VirtioFS '{fsname}' has not been mapped to {drive}, even though we waited for {} ms",counter * step_ms);
                 error!(msg);
                 return Err(anyhow!(msg));
             } else {
-                let msg = format!(
-                    "could not map '{}' as drive {}: {}",
-                    fsname,
-                    drive,
-                    String::from_utf8_lossy(&output.stderr[..])
-                );
+                let msg = format!("could not map '{fsname}' as drive {drive}: {}", String::from_utf8_lossy(&output.stderr[..]));
                 error!(msg);
                 return Err(anyhow!(msg));
             }
         }
         Err(err) => {
-            let msg = format!(
-                "could not map '{}' as drive {}: {}",
-                fsname,
-                drive,
-                err.to_string()
-            );
+            let msg = format!("could not map '{fsname}' as drive {drive}: {}", err.to_string());
             error!(msg);
             return Err(anyhow!(msg));
         }
@@ -450,15 +408,12 @@ fn virtio_mount(
     // prepare mount point, creating directories if necessary
     let mut mp_path = PathBuf::from(mountpoint);
     let mut mp_path_display = mp_path.display();
-    info!(
-        "Virtio mount FS '{}' to mountpoint '{}', drive '{}', home dir: '{:?}'",
-        fsname, mountpoint, drive_letter, home_dir
-    );
+    info!("Virtio mount FS '{fsname}' to mountpoint '{mountpoint}', drive '{drive_letter}', home dir: '{home_dir:?}'");
     let mut mp_path_str = match mp_path.to_str() {
         Some(p) => p,
         None => {
             return Err(anyhow!(
-                "could not convert directory {} to &str",
+                "could not convert directory '{}' to &str",
                 mp_path_display
             ));
         }
@@ -467,23 +422,17 @@ fn virtio_mount(
 
     if !is_drive_only(&mp_path) {
         if home_dir == None {
-            return Err(anyhow!(
-                "CODEBUG: mountpoint directory {} is not absolue and yet home dir is None",
-                mountpoint
-            ));
+            return Err(anyhow!("CODEBUG: mountpoint directory '{mountpoint}' is not absolue and yet home dir is None"));
         }
         let mut new_mp_path = PathBuf::from(home_dir.unwrap());
         new_mp_path.push(mp_path);
 
         // create directory if it does not exist
-        debug!(
-            "Creating directory {} if not yet present",
-            new_mp_path.display()
-        );
+        debug!("Creating directory {} if not yet present", new_mp_path.display());
         if let Err(err) = std::fs::create_dir_all(&new_mp_path) {
             if err.kind() != std::io::ErrorKind::AlreadyExists {
                 return Err(anyhow!(
-                    "could not create mountpoint directory {}: {} ({})",
+                    "could not create mountpoint directory '{}': {} ({})",
                     new_mp_path.display(),
                     err.to_string(),
                     err.kind()
@@ -496,13 +445,10 @@ fn virtio_mount(
         mp_path_str = match mp_path.to_str() {
             Some(p) => p,
             None => {
-                return Err(anyhow!(
-                    "could not convert directory {} to &str",
-                    mp_path_display
-                ));
+                return Err(anyhow!("could not convert directory '{mp_path_display}' to &str"));
             }
         };
-        info!("Real mount point will be {}", mp_path_display);
+        info!("Real mount point will be '{mp_path_display}'");
 
         // to bind the mapped drive to the expected moint point, the actual directory must not yet exist (even though all its parents must)
         if let Err(err) = std::fs::remove_dir(&mp_path) {
@@ -513,32 +459,20 @@ fn virtio_mount(
                 match cmd.output() {
                     Ok(out) => {
                         if !out.status.success() {
-                            let msg = format!(
-                                "could not unlink directory {}: {}",
-                                mp_path_display,
-                                String::from_utf8_lossy(&out.stderr)
-                            );
+                            let msg = format!("could not unlink directory '{mp_path_display}': {}", String::from_utf8_lossy(&out.stderr));
                             error!(msg);
                             return Err(anyhow!(msg));
                         }
                     }
                     Err(err) => {
-                        return Err(anyhow!(
-                            "could not unlink directory {}: {}",
-                            mp_path_display,
-                            err.to_string()
-                        ));
+                        return Err(anyhow!("could not unlink directory '{mp_path_display}': {}", err.to_string()));
                     }
                 }
             } else {
-                return Err(anyhow!(
-                    "could not remove mountpoint top directory {}: {}",
-                    mp_path_display,
-                    err.to_string()
-                ));
+                return Err(anyhow!("could not remove mountpoint top directory '{mp_path_display}': {}", err.to_string()));
             }
         } else {
-            debug!("Removed directory {mp_path_display}");
+            debug!("Removed directory '{mp_path_display}'");
         }
     } else {
         debug!("Mount directory is a drive, no directory to create")
@@ -546,9 +480,7 @@ fn virtio_mount(
 
     // check if FS is already mapped to a drive letter
     match virtiofs_is_mapped(fsname) {
-        Ok(Some(mp)) => {
-            info!("VirtioFS '{}' is already mapped to {}", fsname, mp)
-        }
+        Ok(Some(mp)) => info!("VirtioFS '{fsname}' is already mapped to {mp}"),
         Ok(None) => virtiofs_map_drive(fsname, drive_letter)?,
         Err(err) => return Err(anyhow!(err.to_string())),
     }
@@ -556,38 +488,26 @@ fn virtio_mount(
     // check mountpoint and drive are compatible
     if let Some(v) = mp_path.to_str() {
         if v.len() == 2 && v.chars().nth(1) == Some(':') && v != drive {
-            return Err(anyhow!("not handled: mounting drive {} to {}", drive, v));
+            return Err(anyhow!("not handled: mounting drive {drive} to {v}"));
         }
     }
 
     // link mountpoint to drive
     if !is_drive_only(&mp_path) {
-        info!(
-            "Linking drive '{}' to mountpoint {}",
-            drive, mp_path_display
-        );
+        info!("Linking drive '{drive}' to mountpoint {mp_path_display}");
         let args: Vec<&str> = vec!["/c", "mklink", "/d", mp_path_str, &drive];
         let mut cmd = build_command("cmd", Some(args));
         match cmd.output() {
             Ok(out) => {
                 if !out.status.success() {
-                    let msg = format!(
-                        "could not link directory {} to drive {}: {}",
-                        mp_path_display,
-                        drive,
-                        String::from_utf8_lossy(&out.stderr)
-                    );
+                    let msg = format!("could not link directory {mp_path_display} to drive {drive}: {}", String::from_utf8_lossy(&out.stderr));
                     error!(msg);
                     return Err(anyhow!(msg));
                 }
             }
             Err(err) => {
                 return Err(anyhow!(
-                    "could not link directory {} to drive {}: {}",
-                    mp_path_display,
-                    drive,
-                    err.to_string()
-                ));
+                    "could not link directory {mp_path_display} to drive {drive}: {}", err.to_string()));
             }
         }
     }
@@ -595,38 +515,44 @@ fn virtio_mount(
     Ok(())
 }
 
+/// Owns a buffer allocated by a NetApi function and frees it on drop.
+struct NetBuffer(*mut u8);
+
+impl Drop for NetBuffer {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { NetApiBufferFree(Some(self.0 as *const c_void)) };
+        }
+    }
+}
+
 ///
 /// Find a local user
 ///
 fn get_local_user(username: &str) -> Option<User> {
-    use windows::Win32::NetworkManagement::NetManagement::{
-        NERR_Success, NetUserGetInfo, USER_INFO_2,
-    };
-    use windows::core::PCWSTR;
-
     let wide_name: Vec<u16> = username.encode_utf16().chain([0]).collect();
-    let mut buf_ptr = std::ptr::null_mut();
+    let mut buffer = NetBuffer(std::ptr::null_mut());
 
     unsafe {
         let result = NetUserGetInfo(
             PCWSTR::null(), // null = localhost
             PCWSTR(wide_name.as_ptr()),
             2, // info level: USER_INFO_2 has most attributes
-            &mut buf_ptr,
+            &mut buffer.0,
         );
 
         match result {
             #[allow(non_upper_case_globals)]
             NERR_Success => {
-                let info = &*(buf_ptr as *const USER_INFO_2);
+                if buffer.0.is_null() {
+                    error!("failed to get information about user '{username}': NetUserGetInfo returned success with null buffer");
+                    return None;
+                }
+                let info = &*(buffer.0 as *const USER_INFO_2);
                 let mut home_dir = match info.usri2_home_dir.to_string() {
                     Ok(hd) => hd,
                     Err(err) => {
-                        error!(
-                            "failed to get information about user '{}': {}",
-                            username,
-                            err.to_string()
-                        );
+                        error!("failed to get information about user '{username}': {err}");
                         return None;
                     }
                 };
@@ -634,7 +560,7 @@ fn get_local_user(username: &str) -> Option<User> {
                 // the actual user's home directory
                 if home_dir == "" {
                     info!("Microsoft's API return '' as the actual profile directory");
-                    home_dir = format!(r"C:\Users\{}", username);
+                    home_dir = format!(r"C:\Users\{username}");
                 }
                 Some(User {
                     home_dir: home_dir.into(),
@@ -645,10 +571,7 @@ fn get_local_user(username: &str) -> Option<User> {
                 None
             }
             code => {
-                error!(
-                    "failed to get information about user '{}': code {}",
-                    username, code
-                );
+                error!("failed to get information about user '{username}': code {code}");
                 None
             }
         }
@@ -679,10 +602,7 @@ where
     let mut prog_path = PathBuf::from(program.as_ref());
     if !prog_path.is_absolute() {
         let exe = std::env::current_exe().expect("current_exe() failed");
-        let dir = exe.parent().expect(&format!(
-            "WTF: current exe '{:?}' has no parent directory!",
-            exe
-        ));
+        let dir = exe.parent().expect(&format!("WTF: current exe '{exe:?}' has no parent directory!"));
         prog_path = PathBuf::from(dir);
         prog_path.push(program.as_ref());
     }
@@ -709,6 +629,6 @@ where
     if args.is_some() {
         cmd.args(args.unwrap());
     }
-    debug!("Full command to run: {:?}", cmd);
+    debug!("Full command to run: {cmd:?}");
     cmd
 }

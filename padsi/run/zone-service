@@ -167,8 +167,8 @@ class PadsiZoneService:
     async def _api_vms_get(self, request:web.Request):
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001 # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             res:dict[str,str]={}
@@ -178,13 +178,14 @@ class PadsiZoneService:
                     res[vmid]=vm.description
             return json_response(res)
         except Exception as e: # noqa: BLE001 # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_vms_get() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
     async def _api_vm_status(self, request:web.Request):
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001 # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             data={
@@ -201,15 +202,16 @@ class PadsiZoneService:
             except ClientConnectionError:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_vm_status() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
     async def _api_vm_post(self, request:web.Request):
         """Forward the request to the PADSI user service
         """
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             data=await request.json()
@@ -223,7 +225,8 @@ class PadsiZoneService:
             except ClientConnectionError:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_vm_post() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
 
     async def _api_vm_modify(self, request: web.Request):
@@ -231,8 +234,8 @@ class PadsiZoneService:
         """
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             data=await request.json()
@@ -246,7 +249,8 @@ class PadsiZoneService:
             except ClientConnectionError:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_vm_modify() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
 
     async def _api_vm_delete(self, request:web.Request):
@@ -254,8 +258,8 @@ class PadsiZoneService:
         """
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             data=await request.json()
@@ -269,15 +273,16 @@ class PadsiZoneService:
             except ClientConnectionError:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_vm_delete() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
     async def _api_vm_display(self, request:web.Request):
         """Forward the request to the PADSI user service
         """
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             data=await request.json()
@@ -291,15 +296,16 @@ class PadsiZoneService:
             except ClientConnectionError:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_vm_display() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
     async def _api_launcher_post(self, request:web.Request):
         """Forward the request to the PADSI user service
         """
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             data=await request.json()
@@ -313,15 +319,16 @@ class PadsiZoneService:
             except ClientConnectionError:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_launcher_post() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
     async def _api_launcher_delete(self, request:web.Request):
         """Forward the request to the PADSI user service
         """
         try:
             self._check_request_from_user(request)
-        except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Invalid input ({e})", status=400)
+        except Exception: # noqa: BLE001
+            return web.Response(text="Invalid input", status=400)
 
         try:
             data=await request.json()
@@ -335,7 +342,8 @@ class PadsiZoneService:
             except ClientConnectionError:
                 raise ZoneServiceException("PADSI user service connection failed")
         except Exception as e: # noqa: BLE001
-            return web.Response(text=f"Error: {e}", status=400)
+            syslog.syslog(syslog.LOG_ERR, f"_api_launcher_delete() error: {e}")
+            return web.Response(text="Error (see logs for more details)", status=400)
 
 async def main(config_dir:str, zone_name:str, zone_infra_run_dir:str):
     try:

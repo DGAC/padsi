@@ -22,10 +22,14 @@
 #include <errno.h>
 #include <unistd.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <syslog.h>
 #include <time.h>
+
+#include "utils.h"
 
 #define DEBUG
 #undef DEBUG
@@ -133,8 +137,12 @@ array_del(Array *array, uint index) {
 
     char *src=array->elements+array->element_size*(index+1);
     char *dest=array->elements+array->element_size*index;
-    size_t size=array->element_size*(array->used_nb_elements-index);
-    memcpy(dest, src, size);
+    long long tmp=array->element_size*(array->used_nb_elements-index);
+    if (tmp < 0 || (uintmax_t)tmp > SIZE_MAX) {
+        syslog(LOG_ERR, "value ould overflow size_t!");
+        return;
+    }
+    memcpy(dest, src, (size_t) tmp);
 
     /* reduce array size if possible */
     if (array->allocated_nb_elements-array->used_nb_elements>=ARRAY_CHUNK_SIZE) {
@@ -207,11 +215,18 @@ load_prefixes_file(const char *prefixes_file) {
     syslog(LOG_DEBUG, "load_prefixes_file(0) prefixes_ts=%ld", prefixes_ts->tv_sec);
 #endif
 
+    /* open file for reading */
+    int fd=open(prefixes_file, O_RDONLY);
+    if (fd<0) {
+        syslog(LOG_ERR, "Could not open prefixes file '%s': %s", prefixes_file, strerror(errno));
+        return prefixes_array;
+    }
+
     /* check if file needs to be re-loaded */
     struct stat statbuf;
-    if (stat(prefixes_file, &statbuf)<0) {
-        printf("Could not stat prefixes file '%s': %s\n", prefixes_file, strerror(errno));
-
+    if (fstat(fd, &statbuf)<0) {
+        printf("Could not stat opened prefixes file '%s': %s\n", prefixes_file, strerror(errno));
+        close(fd);
         return prefixes_array;
     }
 
@@ -219,16 +234,11 @@ load_prefixes_file(const char *prefixes_file) {
 #ifdef DEBUG
         syslog(LOG_DEBUG, "load_prefixes_file(1) no changes (%ld)", statbuf.st_mtim.tv_sec);
 #endif
+        close(fd);
         return prefixes_array;
     }
 
     /* load the file's contents */
-    int fd=open(prefixes_file, O_RDONLY);
-    if (fd<0) {
-        syslog(LOG_ERR, "Could not open prefixes file '%s': %s", prefixes_file, strerror(errno));
-        return prefixes_array;
-    }
-
     Array *array=array_new(sizeof(NSData), (FreeFunction) ns_data_free_c);
     #define FILE_READ_BUF_SIZE 1024
     char buffer[FILE_READ_BUF_SIZE+1];

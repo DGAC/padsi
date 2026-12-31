@@ -77,10 +77,8 @@ impl CA {
     fn complement_certificate_params(&self, cert_params: &mut CertificateParams) -> Result<()> {
         let (_, parsed) = X509Certificate::from_der(&self.cert.cert_der).unwrap();
         for rdn in parsed.tbs_certificate.subject.iter() {
-            println!("... {:?}", rdn);
             for attr in rdn.iter() {
                 let (oid, value) = (attr.attr_type(), attr.attr_value());
-                println!("+==> {:?} = {:?}", oid, value.as_str().unwrap());
                 let dntype = if *oid == oid_registry::OID_X509_COUNTRY_NAME {
                     DnType::CountryName
                 } else if *oid == oid_registry::OID_X509_LOCALITY_NAME {
